@@ -92,6 +92,6 @@ class DotWallpaper: WallpaperService() {
  text(c,fmt("EEE, dd MMM yyyy").uppercase(),390f,850f,11f,red);text(c,Build.MODEL,390f,870f,10f,Color.GRAY)
  }
  private fun launch(intent:Intent) { try { intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);startActivity(intent) } catch(_:Exception) {} }
- override fun onTouchEvent(e:MotionEvent) { if(e.action==MotionEvent.ACTION_UP && unlocked() && bootElapsed()>=1500L) { val x=e.x*420/w;val y=e.y*900/h; when { x>240 && y<345 -> { dashboard=!dashboard;getSharedPreferences("dot",0).edit().putBoolean("dashboard",dashboard).apply();draw() }; x>240 && y in 350f..440f -> launch(Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS)) } };super.onTouchEvent(e) }
+ override fun onTouchEvent(e:MotionEvent) { if(e.action==MotionEvent.ACTION_UP && unlocked() && bootElapsed()>=1500L) { val x=e.x*420/w;val y=e.y*900/h; when { x>240 && y<345 -> { dashboard=!dashboard;getSharedPreferences("dot",0).edit().putBoolean("dashboard",dashboard).apply();draw() } } };super.onTouchEvent(e) }
  }
 }
