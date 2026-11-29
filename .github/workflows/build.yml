@@ -1,6 +1,10 @@
 name: Build DOT APK
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/build.yml'
 concurrency:
   group: dot-apk
   cancel-in-progress: true
