@@ -62,3 +62,5 @@ jobs:
           name: DOT-APK-${{ github.run_number }}
           path: dist/DOT.apk
           if-no-files-found: error
+
+# Build request: home-screen unlock animation and read-only music
