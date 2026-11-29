@@ -4,6 +4,9 @@ import android.graphics.*
 import android.os.*
 import android.content.*
 import android.media.AudioManager
+import android.media.MediaMetadata
+import android.media.session.*
+import android.text.TextUtils
 import android.net.*
 import android.provider.Settings
 import android.view.*
@@ -28,6 +31,14 @@ class DotWallpaper: WallpaperService() {
  private fun digits(c:Canvas,s:String,y:Float,color:Int) { s.forEachIndexed { n,ch -> val g=glyphs[ch.digitToInt()]; for(i in g.indices) { p.color=if(g[i]=='1') color else dim; val x=280f+n*58+(i%3)*16; val yy=y+(i/3)*16; c.drawRoundRect(x,yy,x+12,yy+12,1f,1f,p) } } }
  private fun fmt(s:String)=SimpleDateFormat(s,Locale.getDefault()).format(Date())
  private fun draw() { handler.removeCallbacks(tick); var c:Canvas?=null; try { c=surfaceHolder.lockCanvas(); if(c!=null) { c.drawColor(Color.BLACK);c.save();c.scale(w/420f,h/900f); render(c);c.restore() } } catch(_:Exception) {} finally { if(c!=null) try { surfaceHolder.unlockCanvasAndPost(c) } catch(_:Exception) {} }; if(visible) handler.postDelayed(tick,1000) }
+ private fun media(): MediaController? = try {
+ val sessions=(getSystemService(MEDIA_SESSION_SERVICE) as MediaSessionManager).getActiveSessions(ComponentName(this@DotWallpaper,DotNotificationListener::class.java))
+ sessions.firstOrNull { it.playbackState?.state==PlaybackState.STATE_PLAYING } ?: sessions.firstOrNull { it.metadata!=null }
+ } catch(_:SecurityException) { null }
+ private fun musicLine(c:Canvas,s:String,y:Float,size:Float,color:Int) {
+ p.typeface=Typeface.MONOSPACE;p.textSize=size
+ text(c,TextUtils.ellipsize(s,android.text.TextPaint(p),220f,TextUtils.TruncateAt.END).toString(),28f,y,size,color,false)
+ }
  private fun render(c:Canvas) {
  val battery=(getSystemService(BATTERY_SERVICE) as BatteryManager).getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY).coerceIn(0,100)
  val audio=getSystemService(AUDIO_SERVICE) as AudioManager; val volume=100*audio.getStreamVolume(AudioManager.STREAM_MUSIC)/audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
@@ -40,9 +51,13 @@ class DotWallpaper: WallpaperService() {
  text(c,"WEATHER",390f,470f);text(c,"NOT CONNECTED",390f,492f,12f,Color.GRAY)
  text(c,"STEPS",390f,550f);text(c,"NOT CONNECTED",390f,572f,12f,Color.GRAY)
  text(c,"CALENDAR",390f,630f);text(c,fmt("dd/MM/yyyy"),390f,655f,18f,red);text(c,fmt("EEEE").uppercase(),390f,675f,12f,Color.GRAY)
- text(c,"MUSIC",28f,840f,12f,red,false);text(c,"TAP TO PLAY / PAUSE",28f,860f,10f,Color.GRAY,false);text(c,fmt("EEE, dd MMM yyyy").uppercase(),390f,850f,11f,red);text(c,Build.MODEL,390f,870f,10f,Color.GRAY)
+ val m=media();val md=m?.metadata;val playing=m?.playbackState?.state==PlaybackState.STATE_PLAYING
+ text(c,if(playing) "MUSIC / PLAYING" else "MUSIC / PAUSED",28f,805f,12f,red,false)
+ musicLine(c,md?.getString(MediaMetadata.METADATA_KEY_TITLE) ?: md?.description?.title?.toString() ?: "NO ACTIVE TRACK",828f,13f,white)
+ musicLine(c,md?.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: md?.description?.subtitle?.toString() ?: "ENABLE MUSIC ACCESS",847f,11f,Color.GRAY)
+ musicLine(c,if(playing) "TAP TO PAUSE" else "TAP TO PLAY",866f,10f,red);text(c,fmt("EEE, dd MMM yyyy").uppercase(),390f,850f,11f,red);text(c,Build.MODEL,390f,870f,10f,Color.GRAY)
  }
  private fun launch(intent:Intent) { try { intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);startActivity(intent) } catch(_:Exception) {} }
- override fun onTouchEvent(e:MotionEvent) { if(e.action==MotionEvent.ACTION_UP) { val x=e.x*420/w;val y=e.y*900/h; when { x>240 && y<345 -> { dashboard=!dashboard;getSharedPreferences("dot",0).edit().putBoolean("dashboard",dashboard).apply();draw() }; x<110 && y in 110f..310f -> { val i=((y-110)/52).toInt().coerceIn(0,3);launch(when(i){0->Intent(Intent.ACTION_VIEW,Uri.parse("content://media/external/images/media"));1->Intent(Intent.ACTION_VIEW,Uri.parse("https://www.google.com"));2->Intent(Intent.ACTION_SENDTO,Uri.parse("mailto:"));else->Intent(Intent.ACTION_VIEW,Uri.parse("content://com.android.calendar/time"))}) }; x>240 && y in 350f..440f -> launch(Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS));x>240 && y in 610f..710f -> launch(Intent(Intent.ACTION_VIEW,Uri.parse("content://com.android.calendar/time")));x<200 && y>810 -> { val a=getSystemService(AUDIO_SERVICE) as AudioManager;a.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE));a.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP,KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)) } } };super.onTouchEvent(e) }
+ override fun onTouchEvent(e:MotionEvent) { if(e.action==MotionEvent.ACTION_UP) { val x=e.x*420/w;val y=e.y*900/h; when { x>240 && y<345 -> { dashboard=!dashboard;getSharedPreferences("dot",0).edit().putBoolean("dashboard",dashboard).apply();draw() }; x<110 && y in 110f..310f -> { val i=((y-110)/52).toInt().coerceIn(0,3);launch(when(i){0->Intent(Intent.ACTION_VIEW,Uri.parse("content://media/external/images/media"));1->Intent(Intent.ACTION_VIEW,Uri.parse("https://www.google.com"));2->Intent(Intent.ACTION_SENDTO,Uri.parse("mailto:"));else->Intent(Intent.ACTION_VIEW,Uri.parse("content://com.android.calendar/time"))}) }; x>240 && y in 350f..440f -> launch(Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS));x<250 && y>785 -> { val m=media(); if(m!=null) { if(m.playbackState?.state==PlaybackState.STATE_PLAYING) m.transportControls.pause() else m.transportControls.play() } else { val a=getSystemService(AUDIO_SERVICE) as AudioManager;a.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE));a.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP,KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)) }; handler.postDelayed({ draw() },300) } } };super.onTouchEvent(e) }
  }
 }
