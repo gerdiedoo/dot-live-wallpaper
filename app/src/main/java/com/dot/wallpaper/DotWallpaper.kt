@@ -27,8 +27,9 @@ class DotWallpaper: WallpaperService() {
  private val unlockReceiver=object:BroadcastReceiver() {
  override fun onReceive(context:Context?,intent:Intent?) {
  when(intent?.action) {
- Intent.ACTION_SCREEN_OFF -> { pendingUnlock=true; bootStart=0L }
- Intent.ACTION_USER_PRESENT -> { pendingUnlock=true; if(visible) { beginBoot(); draw() } }
+ Intent.ACTION_SCREEN_OFF -> { pendingUnlock=true; bootStart=0L; handler.removeCallbacks(tick) }
+ Intent.ACTION_SCREEN_ON -> { pendingUnlock=true; if(visible) draw() }
+ Intent.ACTION_USER_PRESENT -> { if(pendingUnlock && visible) draw() }
  }
  }
  }
@@ -36,8 +37,8 @@ class DotWallpaper: WallpaperService() {
  private fun bootElapsed()=if(bootStart==0L) 1500L else (SystemClock.uptimeMillis()-bootStart).coerceAtLeast(0L)
  private fun unlocked()=!(getSystemService(KEYGUARD_SERVICE) as KeyguardManager).isKeyguardLocked
  private val tick=Runnable { draw() }
- override fun onCreate(holder: SurfaceHolder) { super.onCreate(holder); setTouchEventsEnabled(true); dashboard=getSharedPreferences("dot",0).getBoolean("dashboard",false); val filter=IntentFilter().apply { addAction(Intent.ACTION_SCREEN_OFF);addAction(Intent.ACTION_USER_PRESENT) }; if(Build.VERSION.SDK_INT>=33) registerReceiver(unlockReceiver,filter,Context.RECEIVER_NOT_EXPORTED) else registerReceiver(unlockReceiver,filter);registered=true;pendingUnlock=true }
- override fun onVisibilityChanged(v:Boolean) { visible=v; handler.removeCallbacks(tick); if(v) { data.startSteps();data.refresh(); if(pendingUnlock && unlocked()) beginBoot(); draw() } }
+ override fun onCreate(holder: SurfaceHolder) { super.onCreate(holder); setTouchEventsEnabled(true); dashboard=getSharedPreferences("dot",0).getBoolean("dashboard",false); val filter=IntentFilter().apply { addAction(Intent.ACTION_SCREEN_OFF);addAction(Intent.ACTION_SCREEN_ON);addAction(Intent.ACTION_USER_PRESENT) }; if(Build.VERSION.SDK_INT>=33) registerReceiver(unlockReceiver,filter,Context.RECEIVER_NOT_EXPORTED) else registerReceiver(unlockReceiver,filter);registered=true;pendingUnlock=true }
+ override fun onVisibilityChanged(v:Boolean) { visible=v; handler.removeCallbacks(tick); if(v) { data.startSteps();data.refresh(); draw() } }
  override fun onSurfaceChanged(holder:SurfaceHolder,format:Int,width:Int,height:Int) { w=width; h=height; draw() }
  override fun onSurfaceDestroyed(holder:SurfaceHolder) { visible=false; handler.removeCallbacks(tick); super.onSurfaceDestroyed(holder) }
  override fun onDestroy() { data.close();handler.removeCallbacks(tick); if(registered) { unregisterReceiver(unlockReceiver);registered=false };super.onDestroy() }
@@ -47,7 +48,7 @@ class DotWallpaper: WallpaperService() {
  private val glyphs=arrayOf("111101101101111","010110010010111","111001111100111","111001111001111","101101111001001","111100111001111","111100111101111","111001001001001","111101111101111","111101111001111")
  private fun digits(c:Canvas,s:String,y:Float,color:Int) { s.forEachIndexed { n,ch -> val g=glyphs[ch.digitToInt()]; for(i in g.indices) { p.color=if(g[i]=='1') color else dim; val x=280f+n*58+(i%3)*16; val yy=y+(i/3)*16; c.drawRoundRect(x,yy,x+12,yy+12,1f,1f,p) } } }
  private fun fmt(s:String)=SimpleDateFormat(s,Locale.getDefault()).format(Date())
- private fun draw() { handler.removeCallbacks(tick); var c:Canvas?=null; try { c=surfaceHolder.lockCanvas(); if(c!=null) { c.drawColor(Color.BLACK);c.save();c.scale(w/420f,h/900f); render(c);bootOverlay(c);c.restore() } } catch(_:Exception) {} finally { if(c!=null) try { surfaceHolder.unlockCanvasAndPost(c) } catch(_:Exception) {} }; if(visible) handler.postDelayed(tick,if(bootElapsed()<1500L) 33L else 1000L) }
+ private fun draw() { handler.removeCallbacks(tick); if(visible && pendingUnlock && unlocked() && (getSystemService(POWER_SERVICE) as PowerManager).isInteractive) beginBoot(); var c:Canvas?=null; try { c=surfaceHolder.lockCanvas(); if(c!=null) { c.drawColor(Color.BLACK);c.save();c.scale(w/420f,h/900f); render(c);if(unlocked()) bootOverlay(c);c.restore() } } catch(_:Exception) {} finally { if(c!=null) try { surfaceHolder.unlockCanvasAndPost(c) } catch(_:Exception) {} }; if(visible) handler.postDelayed(tick,if(pendingUnlock) 100L else if(bootElapsed()<1500L) 33L else 1000L) }
  private fun bootOverlay(c:Canvas) {
  val t=bootElapsed().toFloat()
  if(t>=1500f) return
@@ -91,6 +92,6 @@ class DotWallpaper: WallpaperService() {
  text(c,fmt("EEE, dd MMM yyyy").uppercase(),390f,850f,11f,red);text(c,Build.MODEL,390f,870f,10f,Color.GRAY)
  }
  private fun launch(intent:Intent) { try { intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);startActivity(intent) } catch(_:Exception) {} }
- override fun onTouchEvent(e:MotionEvent) { if(e.action==MotionEvent.ACTION_UP && unlocked() && bootElapsed()>=1500L) { val x=e.x*420/w;val y=e.y*900/h; when { x>240 && y<345 -> { dashboard=!dashboard;getSharedPreferences("dot",0).edit().putBoolean("dashboard",dashboard).apply();draw() }; x<110 && y in 110f..310f -> { val i=((y-110)/52).toInt().coerceIn(0,3);launch(when(i){0->Intent(Intent.ACTION_VIEW,Uri.parse("content://media/external/images/media"));1->Intent(Intent.ACTION_VIEW,Uri.parse("https://www.google.com"));2->Intent(Intent.ACTION_SENDTO,Uri.parse("mailto:"));else->Intent(Intent.ACTION_VIEW,Uri.parse("content://com.android.calendar/time"))}) }; x>240 && y in 350f..440f -> launch(Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS)) } };super.onTouchEvent(e) }
+ override fun onTouchEvent(e:MotionEvent) { if(e.action==MotionEvent.ACTION_UP && unlocked() && bootElapsed()>=1500L) { val x=e.x*420/w;val y=e.y*900/h; when { x>240 && y<345 -> { dashboard=!dashboard;getSharedPreferences("dot",0).edit().putBoolean("dashboard",dashboard).apply();draw() }; x>240 && y in 350f..440f -> launch(Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS)) } };super.onTouchEvent(e) }
  }
 }
