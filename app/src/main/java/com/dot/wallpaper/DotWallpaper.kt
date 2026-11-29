@@ -19,6 +19,8 @@ class DotWallpaper: WallpaperService() {
  private val handler=Handler(Looper.getMainLooper()); private val p=Paint(Paint.ANTI_ALIAS_FLAG)
  private val red=Color.rgb(190,62,67); private val cyan=Color.rgb(90,174,194); private val white=Color.rgb(220,220,220); private val dim=Color.rgb(53,53,53)
  private var visible=false; private var dashboard=false; private var w=1; private var h=1
+ private val data by lazy { DashboardData(this@DotWallpaper) }
+ private val codeFont by lazy { try { Typeface.createFromAsset(assets,"fonts/JetBrainsMono-Regular.ttf") } catch(_:Exception) { Typeface.MONOSPACE } }
  private var bootStart=0L
  private var pendingUnlock=false
  private var registered=false
@@ -35,11 +37,11 @@ class DotWallpaper: WallpaperService() {
  private fun unlocked()=!(getSystemService(KEYGUARD_SERVICE) as KeyguardManager).isKeyguardLocked
  private val tick=Runnable { draw() }
  override fun onCreate(holder: SurfaceHolder) { super.onCreate(holder); setTouchEventsEnabled(true); dashboard=getSharedPreferences("dot",0).getBoolean("dashboard",false); val filter=IntentFilter().apply { addAction(Intent.ACTION_SCREEN_OFF);addAction(Intent.ACTION_USER_PRESENT) }; if(Build.VERSION.SDK_INT>=33) registerReceiver(unlockReceiver,filter,Context.RECEIVER_NOT_EXPORTED) else registerReceiver(unlockReceiver,filter);registered=true;pendingUnlock=true }
- override fun onVisibilityChanged(v:Boolean) { visible=v; handler.removeCallbacks(tick); if(v) { if(pendingUnlock && unlocked()) beginBoot(); draw() } }
+ override fun onVisibilityChanged(v:Boolean) { visible=v; handler.removeCallbacks(tick); if(v) { data.startSteps();data.refresh(); if(pendingUnlock && unlocked()) beginBoot(); draw() } }
  override fun onSurfaceChanged(holder:SurfaceHolder,format:Int,width:Int,height:Int) { w=width; h=height; draw() }
  override fun onSurfaceDestroyed(holder:SurfaceHolder) { visible=false; handler.removeCallbacks(tick); super.onSurfaceDestroyed(holder) }
- override fun onDestroy() { handler.removeCallbacks(tick); if(registered) { unregisterReceiver(unlockReceiver);registered=false };super.onDestroy() }
- private fun text(c:Canvas,s:String,x:Float,y:Float,size:Float=15f,color:Int=white,right:Boolean=true) { p.color=color;p.style=Paint.Style.FILL;p.typeface=Typeface.MONOSPACE;p.textSize=size;p.textAlign=if(right) Paint.Align.RIGHT else Paint.Align.LEFT;c.drawText(s,x,y,p) }
+ override fun onDestroy() { data.close();handler.removeCallbacks(tick); if(registered) { unregisterReceiver(unlockReceiver);registered=false };super.onDestroy() }
+ private fun text(c:Canvas,s:String,x:Float,y:Float,size:Float=15f,color:Int=white,right:Boolean=true) { p.color=color;p.style=Paint.Style.FILL;p.typeface=codeFont;p.textSize=size;p.textAlign=if(right) Paint.Align.RIGHT else Paint.Align.LEFT;c.drawText(s,x,y,p) }
  private fun dots(c:Canvas,y:Float,value:Int,color:Int,rows:Int=1) { for(i in 0 until 12*rows) { p.color=if(i<value.coerceIn(0,100)*12*rows/100) color else dim;c.drawCircle(300f+(i%12)*8f,y+(i/12)*8f,1.8f,p) } }
  private fun metric(c:Canvas,label:String,value:String,y:Float,percent:Int,color:Int=cyan,rows:Int=1) { text(c,label,390f,y);text(c,value,390f,y+22,14f,Color.GRAY);dots(c,y+33,percent,color,rows) }
  private val glyphs=arrayOf("111101101101111","010110010010111","111001111100111","111001111001111","101101111001001","111100111001111","111100111101111","111001001001001","111101111101111","111101111001111")
@@ -67,7 +69,7 @@ class DotWallpaper: WallpaperService() {
  sessions.firstOrNull { it.playbackState?.state==PlaybackState.STATE_PLAYING } ?: sessions.firstOrNull { it.metadata!=null }
  } catch(_:SecurityException) { null }
  private fun musicLine(c:Canvas,s:String,y:Float,size:Float,color:Int) {
- p.typeface=Typeface.MONOSPACE;p.textSize=size
+ p.typeface=codeFont;p.textSize=size
  text(c,TextUtils.ellipsize(s,android.text.TextPaint(p),220f,TextUtils.TruncateAt.END).toString(),28f,y,size,color,false)
  }
  private fun render(c:Canvas) {
@@ -79,8 +81,8 @@ class DotWallpaper: WallpaperService() {
  val icons=listOf("▧","◎","✉","▣");icons.forEachIndexed { i,s -> text(c,s,55f,145f+i*52,32f,white,false) }
  if(!dashboard) { digits(c,fmt("HH"),50f,white);digits(c,fmt("mm"),140f,red);digits(c,fmt("ss"),230f,white) } else { text(c,"HOUR",390f,55f);text(c,fmt("HH:mm:ss"),390f,78f,20f);metric(c,"BRIGHTNESS","$brightness%",112f,brightness,red);metric(c,"VOLUME","$volume%",165f,volume,red);metric(c,"WIFI",if(net?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)==true) "CONNECTED" else "OFFLINE",218f,if(net?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)==true) 100 else 0,red);metric(c,"CELLULAR",if(net?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)==true) "ACTIVE" else "INACTIVE",271f,if(net?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)==true) 100 else 0,red) }
  metric(c,"BATTERY","$battery%",375f,battery,cyan,3)
- text(c,"WEATHER",390f,470f);text(c,"NOT CONNECTED",390f,492f,12f,Color.GRAY)
- text(c,"STEPS",390f,550f);text(c,"NOT CONNECTED",390f,572f,12f,Color.GRAY)
+ data.refresh();text(c,"// WEATHER",390f,470f);text(c,data.weather(),390f,492f,18f,red);text(c,"SUNSET "+data.sunset(),390f,514f,12f,Color.GRAY)
+ data.startSteps();val steps=data.steps();text(c,"// STEPS",390f,550f);text(c,steps?.let { "$it / 10000" } ?: "SENSOR / ACCESS OFF",390f,572f,12f,Color.GRAY);dots(c,585f,((steps ?: 0L)/100).coerceIn(0,100).toInt(),cyan,2)
  text(c,"CALENDAR",390f,630f);text(c,fmt("dd/MM/yyyy"),390f,655f,18f,red);text(c,fmt("EEEE").uppercase(),390f,675f,12f,Color.GRAY)
  val m=media();val md=m?.metadata;val playing=m?.playbackState?.state==PlaybackState.STATE_PLAYING
  text(c,if(playing) "MUSIC / PLAYING" else "MUSIC / PAUSED",28f,805f,12f,red,false)
