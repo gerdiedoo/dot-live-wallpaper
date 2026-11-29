@@ -36,6 +36,11 @@ jobs:
           fi
           (yes || true) | "$SDKMANAGER" --licenses
           "$SDKMANAGER" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+      - name: Bundle JetBrains Mono font
+        run: |
+          mkdir -p app/src/main/assets/fonts
+          curl --fail --retry 3 -L https://raw.githubusercontent.com/JetBrains/JetBrainsMono/v2.304/fonts/ttf/JetBrainsMono-Regular.ttf -o app/src/main/assets/fonts/JetBrainsMono-Regular.ttf
+          curl --fail --retry 3 -L https://raw.githubusercontent.com/JetBrains/JetBrainsMono/v2.304/OFL.txt -o app/src/main/assets/fonts/OFL.txt
       - name: Build APK
         env:
           DOT_KEYSTORE: ${{ secrets.DOT_KEYSTORE }}
