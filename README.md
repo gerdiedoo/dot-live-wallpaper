@@ -1,0 +1,65 @@
+# DOT
+
+An AMOLED-friendly Android live wallpaper with a pixel-matrix clock, terminal-style dashboard and animated initialization.
+
+## Requirements
+
+- Android 8.0 (API 26) or newer.
+- A launcher that supports live wallpapers.
+- Internet access for weather and a compatible step-counter sensor for steps.
+
+## Install
+
+1. Open [GitHub Actions](https://github.com/gerdiedoo/dot-live-wallpaper/actions).
+2. Select the latest successful **Build DOT APK** run.
+3. Download its DOT-APK artifact (sign in to GitHub with repository access).
+4. Extract the ZIP and open DOT.apk on your phone.
+5. If prompted, authorize installation from the app opening the APK. Only install trusted builds.
+6. Open DOT, select **Set live wallpaper**, and choose **Home screen only**.
+
+## Configure
+
+- **Clock:** Tap the clock to switch between the primary and secondary dashboards.
+- **Weather:** Enter a city in DOT and tap Save weather location. Open-Meteo supplies temperature and sunset; no GPS permission or API key is required. City names are sent to the geocoding service.
+- **Steps:** Tap Enable step counter and grant Physical activity permission. The daily goal is 10,000 steps. Counts can be incomplete when the service is stopped or the sensor is unavailable.
+- **Music:** Tap Enable music display and grant DOT notification access if you trust the app. This sensitive permission allows media-session metadata access. DOT displays track and artist information without playback controls.
+- Other dashboard elements are display-only.
+
+## Update
+
+Install a newer APK over the existing app. Do not uninstall unless transitioning from an incompatible signing certificate. Updates require the same application ID, signing certificate and a suitable version code. Uninstalling removes local settings.
+
+## Build from source
+
+Install JDK 17, Gradle 8.9, Android SDK platform 35 and build-tools 35.0.0. Clone this repository and run:
+
+```bash
+gradle assembleDebug
+```
+
+The debug APK is under app/build/outputs/apk/debug/. Debug signing differs from release signing. The CI workflow bundles JetBrains Mono; local builds without the font asset use Android monospace.
+
+For a signed release, run the Build DOT APK workflow manually from Actions. Configure repository secrets DOT_KEYSTORE (base64 keystore), DOT_KEYSTORE_PASSWORD, DOT_KEY_ALIAS and DOT_KEY_PASSWORD. Keep the original signing key backed up securely; never commit credentials. The workflow rejects missing permanent signing keys.
+
+## Project structure
+
+| File | Responsibility |
+| --- | --- |
+| DotWallpaper.kt | Wallpaper lifecycle, drawing, animations and clock interaction |
+| DashboardData.kt | Weather requests, cache and step sensor |
+| MainActivity.kt | Setup and permission requests |
+| DotNotificationListener.kt | Notification listener component |
+| AndroidManifest.xml | App components and permissions |
+| .github/workflows/build.yml | Build, signing and APK artifact |
+
+## Troubleshooting
+
+- **App not installed:** Check signing compatibility and version code.
+- **Weather unavailable:** Check city spelling and internet connectivity.
+- **Steps unavailable:** Check physical activity permission and sensor support.
+- **Music unavailable:** Check notification access and active media playback. Android may restrict notification access for sideloaded apps; use a trusted distribution channel if access is blocked.
+- **Animation missing:** Ensure DOT is applied to the home screen. Launcher and Android power-management behavior may affect unlock detection.
+
+## Credits
+
+Weather: [Open-Meteo](https://open-meteo.com/). Font: [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono), SIL Open Font License.
