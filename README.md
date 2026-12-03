@@ -19,10 +19,11 @@ An AMOLED-friendly Android live wallpaper with a pixel-matrix clock, terminal-st
 
 ## Configure
 
-- **Clock:** Tap the clock to switch between the primary and secondary dashboards.
+- **Dashboard:** Change the Primary / Secondary layout using the Secondary dashboard switch in DOT. The wallpaper itself does not accept touches.
+- **App showcase:** Tap Choose showcased apps, select up to five installed apps, and save. Their pixelated icons appear along the bottom. New active notification entries trigger a red scan and pulse; the number is the active notification count, not the app's unread message count. No message text is displayed.
 - **Weather:** Enter a city in DOT and tap Save weather location. Open-Meteo supplies temperature and sunset; no GPS permission or API key is required. City names are sent to the geocoding service.
 - **Steps:** Tap Enable step counter and grant Physical activity permission. The daily goal is 10,000 steps. Counts can be incomplete when the service is stopped or the sensor is unavailable.
-- **Music:** Tap Enable music display and grant DOT notification access if you trust the app. This sensitive permission allows media-session metadata access. DOT displays track and artist information without playback controls.
+- **Music:** Tap Enable music and notification display and grant DOT notification access if you trust the app. This sensitive permission allows media-session metadata access. DOT displays track and artist information without playback controls.
 - Other dashboard elements are display-only.
 
 ## Update
