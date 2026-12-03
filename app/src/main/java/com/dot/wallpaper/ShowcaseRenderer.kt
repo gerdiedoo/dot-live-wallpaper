@@ -17,7 +17,7 @@ class ShowcaseRenderer(private val context: Context) {
     private val started = mutableMapOf<String, Long>()
     private var testToken = prefs.getLong("test_animation", 0)
     private var testStarted = 0L
-    private var testPending = false
+    private var testPending = testToken > 0L && SystemClock.elapsedRealtime() - testToken in 0L..60000L
 
     private fun packages() = prefs.getString("showcase", "").orEmpty()
         .split(",").filter { it.isNotBlank() }.take(5)
@@ -59,10 +59,10 @@ class ShowcaseRenderer(private val context: Context) {
         icons[pkg]?.let { return it }
         return try {
             val original = context.packageManager.getApplicationIcon(pkg)
-            val drawable = if (original is AdaptiveIconDrawable) {
+            val drawable = (if (original is AdaptiveIconDrawable) {
                 if (Build.VERSION.SDK_INT >= 33) original.monochrome ?: original.foreground
                 else original.foreground
-            } else original
+            } else original) ?: original
             val result = Bitmap.createBitmap(72, 72, Bitmap.Config.ARGB_8888)
             drawable.setBounds(0, 0, 72, 72)
             drawable.draw(Canvas(result))
@@ -126,6 +126,18 @@ class ShowcaseRenderer(private val context: Context) {
                 paint.color = Color.BLACK
                 c.drawRect(7f, 10f, 25f, 12f, paint)
                 c.drawRect(7f, 16f, 22f, 18f, paint)
+            }
+            "com.discord" -> {
+                path.moveTo(6f, 8f); path.lineTo(12f, 5f); path.lineTo(13f, 8f)
+                path.lineTo(19f, 8f); path.lineTo(20f, 5f); path.lineTo(26f, 8f)
+                path.quadTo(31f, 15f, 31f, 25f); path.lineTo(23f, 29f)
+                path.lineTo(20f, 25f); path.quadTo(16f, 27f, 12f, 25f)
+                path.lineTo(9f, 29f); path.lineTo(1f, 25f)
+                path.quadTo(1f, 15f, 6f, 8f); path.close()
+                c.drawPath(path, paint)
+                paint.color = Color.BLACK
+                c.drawOval(8f, 14f, 13f, 20f, paint)
+                c.drawOval(19f, 14f, 24f, 20f, paint)
             }
             "com.instagram.android" -> {
                 paint.style = Paint.Style.STROKE; paint.strokeWidth = 3f
