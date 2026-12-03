@@ -83,7 +83,7 @@ class DotWallpaper: WallpaperService() {
                 addAction(Intent.ACTION_SCREEN_ON)
                 addAction(Intent.ACTION_USER_PRESENT)
             }
-            if (Build.VERSION.SDK_INT>=33) registerReceiver(unlockReceiver, filter, Context.RECEIVER_EXPORTED) else registerReceiver(unlockReceiver, filter)
+            if (Build.VERSION.SDK_INT>=33) registerReceiver(unlockReceiver, filter, Context.RECEIVER_NOT_EXPORTED) else registerReceiver(unlockReceiver, filter)
             registered = true
             pendingUnlock = true
         }
@@ -116,7 +116,11 @@ class DotWallpaper: WallpaperService() {
             }
             super.onDestroy()
         }
-        private fun text(c: Canvas, s: String, x: Float, y: Float, size: Float = 15f, color: Int = white, right: Boolean = true) {
+        // Compact left-hand rail, leaving the launcher area unobstructed.
+        private fun text(
+            c: Canvas, s: String, x: Float, y: Float,
+            size: Float = 12f, color: Int = white, right: Boolean = false
+        ) {
             p.color = color
             p.style = Paint.Style.FILL
             p.typeface = codeFont
@@ -124,38 +128,57 @@ class DotWallpaper: WallpaperService() {
             p.textAlign = if (right) Paint.Align.RIGHT else Paint.Align.LEFT
             c.drawText(s, x, y, p)
         }
-        private fun dots(c: Canvas, y: Float, value: Int, color: Int, rows: Int = 1) {
-            val progress = phase(650f+y*.6f, 650f)
-            for (i in 0 until 18*rows) {
+
+        private fun dots(
+            c: Canvas, y: Float, value: Int, color: Int, rows: Int = 1
+        ) {
+            val progress = phase(400f + y * 1.1f, 650f)
+            val columns = 25
+            val count = columns * rows
+            for (i in 0 until count) {
+                val x = 20f + (i % columns) * 4.8f
+                val top = y + (i / columns) * 5f
                 p.style = Paint.Style.FILL
-                p.color = if (i<value.coerceIn(0, 100)*18*rows*progress/100) color else dim
-                c.drawRect(246f+(i%18)*8f, y+(i/18)*8f, 251f+(i%18)*8f, y+(i/18)*8f+5f, p)
+                p.color = if (i < value.coerceIn(0, 100) * count * progress / 100) color else dim
+                c.drawRect(x, top, x + 3.5f, top + 3.5f, p)
             }
         }
-        private fun metric(c: Canvas, label: String, value: String, y: Float, percent: Int, color: Int = cyan, rows: Int = 1) {
-            text(c, label, 390f, y, 14f)
-            text(c, value, 390f, y+19, 13f, color)
-            dots(c, y+28, percent, color, rows)
+
+        private fun metric(
+            c: Canvas, label: String, value: String, y: Float,
+            percent: Int, color: Int = cyan, rows: Int = 1
+        ) {
+            text(c, label, 20f, y, 12f)
+            text(c, value, 20f, y + 14f, 11f, color)
+            dots(c, y + 20f, percent, color, rows)
         }
-        private val glyphs = arrayOf("111101101101111","010110010010111","111001111100111","111001111001111","101101111001001","111100111001111","111100111101111","111001001001001","111101111101111","111101111001111")
+
+        private val glyphs = arrayOf(
+            "111101101101111", "010110010010111", "111001111100111",
+            "111001111001111", "101101111001001", "111100111001111",
+            "111100111101111", "111001001001001", "111101111101111",
+            "111101111001111"
+        )
+
+        // Draw the complete grid as outlines, then illuminate the active cells.
         private fun digits(c: Canvas, s: String, y: Float, color: Int) {
-            val progress = phase(150f+y*1.2f, 850f)
-            s.forEachIndexed {
-                n, ch -> val g = glyphs[ch.digitToInt()]
+            val progress = phase(100f + y * 2f, 900f)
+            s.forEachIndexed { n, ch ->
+                val g = glyphs[ch.digitToInt()]
                 for (i in g.indices) {
-                    if (g[i]!='1') continue
-                    val x = 246f+n*76+(i%3)*22
-                    val yy = y+(i/3)*19
-                    val filled = progress>(n*15+i)/30f
+                    val x = 20f + n * 55f + (i % 3) * 15f
+                    val top = y + (i / 3) * 12f
+                    val filled = g[i] == '1' && progress > (n * 15 + i) / 30f
                     p.style = if (filled) Paint.Style.FILL else Paint.Style.STROKE
-                    p.strokeWidth = 1f
-                    p.color = if (filled) color else Color.rgb(95, 95, 95)
-                    c.drawRect(x, yy, x+16, yy+15, p)
+                    p.strokeWidth = 0.8f
+                    p.color = if (filled) color else Color.rgb(88, 88, 98)
+                    c.drawRect(x, top, x + 11f, top + 9f, p)
                 }
             }
             p.style = Paint.Style.FILL
         }
-        private fun fmt(s: String) = SimpleDateFormat(s, Locale.getDefault()).format(Date())
+
+        private fun fmt(s: String) = SimpleDateFormat(s, Locale.US).format(Date())
         private fun draw() {
             handler.removeCallbacks(tick)
             if (switchStart>0L && SystemClock.uptimeMillis()-switchStart>=2200L) switchStart = 0L
@@ -201,72 +224,93 @@ class DotWallpaper: WallpaperService() {
         private fun musicLine(c: Canvas, s: String, y: Float, size: Float, color: Int) {
             p.typeface = codeFont
             p.textSize = size
-            text(c, TextUtils.ellipsize(s, android.text.TextPaint(p), 220f, TextUtils.TruncateAt.END).toString(), 28f, y, size, color, false)
+            text(c, TextUtils.ellipsize(s, android.text.TextPaint(p), 125f, TextUtils.TruncateAt.END).toString(), 20f, y, size, color, false)
         }
         private fun render(c: Canvas) {
-            val battery = (getSystemService(BATTERY_SERVICE) as BatteryManager).getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY).coerceIn(0, 100)
+            val batteryManager = getSystemService(BATTERY_SERVICE) as BatteryManager
+            val battery = batteryManager.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+                .coerceIn(0, 100)
             val audio = getSystemService(AUDIO_SERVICE) as AudioManager
-            val volume = 100*audio.getStreamVolume(AudioManager.STREAM_MUSIC)/audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
-            val brightness = Settings.System.getInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS, 0)*100/255
-            val cm = getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager
-            val net = cm.getNetworkCapabilities(cm.activeNetwork)
-            section(c, 0f, 30f, 85f) {
-                text(c,"DOT // SYSTEM", 28f, 52f, 13f, red, false)
-                text(c, if (dashboard)"SECONDARY" else"PRIMARY", 28f, 72f, 10f, Color.GRAY, false)
+            val volume = 100 * audio.getStreamVolume(AudioManager.STREAM_MUSIC) /
+                audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+            val brightness = Settings.System.getInt(
+                contentResolver, Settings.System.SCREEN_BRIGHTNESS, 0
+            ) * 100 / 255
+            val connectivity = getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager
+            val net = connectivity.getNetworkCapabilities(connectivity.activeNetwork)
+            val wifi = net?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
+            val cellular = net?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true
+
+            section(c, 0f, 42f, 90f) {
+                text(c, "SYSTEM / " + if (dashboard) "02" else "01", 20f, 57f, 10f)
+                text(c, fmt("EEE dd MMM").uppercase(), 20f, 72f, 10f, cyan)
             }
-            section(c, 1250f, 100f, 330f) {
-                val icons = listOf("▧","◎","✉","▣")
-                icons.forEachIndexed {
-                    i, s -> text(c, s, 55f, 145f+i*52, 25f, white, false)
+
+            if (!dashboard) {
+                digits(c, fmt("HH"), 91f, white)
+                digits(c, fmt("mm"), 157f, white)
+                digits(c, fmt("ss"), 223f, red)
+            } else {
+                section(c, 180f, 85f, 284f) {
+                    text(c, fmt("HH:mm:ss"), 20f, 100f, 17f)
+                    metric(c, "BRIGHTNESS", "$brightness%", 126f, brightness, red)
+                    metric(c, "VOLUME", "$volume%", 164f, volume, red)
+                    metric(c, "WIFI", if (wifi) "CONNECTED" else "OFFLINE", 202f, if (wifi) 100 else 0)
+                    metric(c, "CELLULAR", if (cellular) "ACTIVE" else "INACTIVE", 240f, if (cellular) 100 else 0)
                 }
             }
-            if (!dashboard) {
-                digits(c, fmt("HH"), 48f, white)
-                digits(c, fmt("mm"), 146f, red)
-                digits(c, fmt("ss"), 244f, white)
-            }  else {
-                text(c,"HOUR", 390f, 55f)
-                text(c, fmt("HH:mm:ss"), 390f, 78f, 20f)
-                metric(c,"BRIGHTNESS","$brightness%", 112f, brightness, red)
-                metric(c,"VOLUME","$volume%", 165f, volume, red)
-                metric(c,"WIFI", if (net?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)==true)"CONNECTED" else"OFFLINE", 218f, if (net?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)==true) 100 else 0, red)
-                metric(c,"CELLULAR", if (net?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)==true)"ACTIVE" else"INACTIVE", 271f, if (net?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)==true) 100 else 0, red)
+
+            section(c, 600f, 284f, 390f) {
+                text(c, "ALARM", 20f, 300f)
+                val alarm = (getSystemService(ALARM_SERVICE) as android.app.AlarmManager).nextAlarmClock
+                val alarmTime = alarm?.let {
+                    SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(it.triggerTime))
+                } ?: "NOT SET"
+                text(c, alarmTime, 20f, 314f, 11f, cyan)
+                metric(c, "BATTERY", "$battery%", 337f, battery, cyan, 5)
             }
-            section(c, 750f, 350f, 455f) {
-                metric(c,"BATTERY","$battery%", 375f, battery, cyan, 3)
+
+            section(c, 850f, 390f, 490f) {
+                text(c, "SYSTEM", 20f, 405f)
+                metric(c, "BRIGHTNESS", "$brightness%", 421f, brightness, red)
+                metric(c, "VOLUME", "$volume%", 459f, volume, red)
             }
+
             data.refresh()
-            section(c, 1000f, 455f, 530f) {
-                text(c,"// WEATHER", 390f, 470f)
-                text(c, data.weather(), 390f, 492f, 18f, red)
-                text(c,"SUNSET "+data.sunset(), 390f, 514f, 12f, Color.GRAY)
+            section(c, 1050f, 490f, 575f) {
+                text(c, "CONNECTION", 20f, 505f)
+                text(c, if (wifi) "WIFI / ONLINE" else "WIFI / OFF", 20f, 520f, 10f, cyan)
+                text(c, if (cellular) "CELL / ONLINE" else "CELL / OFF", 20f, 535f, 10f, red)
+                dots(c, 543f, if (wifi || cellular) 100 else 0, white)
+                text(c, "WEATHER " + data.weather(), 20f, 565f, 11f, cyan)
             }
+
             data.startSteps()
             val steps = data.steps()
-            section(c, 1200f, 530f, 615f) {
-                text(c,"// STEPS", 390f, 550f)
-                text(c, steps?.let {
-"$it / 10000"
-                }
-                ?:"SENSOR / ACCESS OFF", 390f, 572f, 12f, Color.GRAY)
-                dots(c, 585f, ((steps ?: 0L)/100).coerceIn(0, 100).toInt(), cyan, 2)
+            section(c, 1300f, 575f, 682f) {
+                text(c, "SUNSET " + data.sunset(), 20f, 588f, 11f, cyan)
+                text(c, "STEPS", 20f, 610f)
+                text(c, steps?.let { "$it / 10000" } ?: "NO SENSOR / ACCESS", 20f, 624f, 10f, cyan)
+                dots(c, 631f, ((steps ?: 0L) / 100).coerceIn(0, 100).toInt(), white, 3)
+                text(c, fmt("dd/MM/yyyy"), 20f, 670f, 11f, red)
             }
-            section(c, 1400f, 615f, 690f) {
-                text(c,"CALENDAR", 390f, 630f)
-                text(c, fmt("dd/MM/yyyy"), 390f, 655f, 18f, red)
-                text(c, fmt("EEEE").uppercase(), 390f, 675f, 12f, Color.GRAY)
+
+            val controller = media()
+            val metadata = controller?.metadata
+            val playing = controller?.playbackState?.state == PlaybackState.STATE_PLAYING
+            section(c, 1550f, 685f, 780f) {
+                text(c, if (playing) "MUSIC / PLAYING" else "MUSIC / IDLE", 20f, 703f, 10f, red)
+                val title = metadata?.getString(MediaMetadata.METADATA_KEY_TITLE) ?: "NO ACTIVE TRACK"
+                val artist = metadata?.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: ""
+                musicLine(c, title, 720f, 11f, white)
+                musicLine(c, artist, 734f, 10f, cyan)
             }
-            val m = media()
-            val md = m?.metadata
-            val playing = m?.playbackState?.state==PlaybackState.STATE_PLAYING
-            section(c, 1600f, 785f, 900f) {
-                text(c, if (playing)"MUSIC / PLAYING" else"MUSIC / PAUSED", 28f, 805f, 12f, red, false)
-                musicLine(c, md?.getString(MediaMetadata.METADATA_KEY_TITLE) ?: md?.description?.title?.toString() ?:"NO ACTIVE TRACK", 828f, 13f, white)
-                musicLine(c, md?.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: md?.description?.subtitle?.toString() ?:"ENABLE MUSIC ACCESS", 847f, 11f, Color.GRAY)
-                text(c, fmt("EEE, dd MMM yyyy").uppercase(), 390f, 850f, 11f, red)
-                text(c, Build.MODEL, 390f, 870f, 10f, Color.GRAY)
+
+            section(c, 1750f, 780f, 820f) {
+                text(c, if (dashboard) "SECONDARY" else "PRIMARY", 20f, 800f, 15f)
             }
         }
+
         private fun launch(intent: Intent) {
             try {
                 intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -279,7 +323,7 @@ class DotWallpaper: WallpaperService() {
                 val x = e.x*420/w
                 val y = e.y*900/h
                 when {
-                    x>240 && y<345 -> {
+                    x < 155 && y in 75f..285f -> {
                         dashboard = !dashboard
                         switchStart = SystemClock.uptimeMillis()
                         getSharedPreferences("dot", 0).edit().putBoolean("dashboard", dashboard).apply()
