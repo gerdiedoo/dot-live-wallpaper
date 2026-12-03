@@ -72,3 +72,7 @@ For a signed release, run the Build DOT APK workflow manually from Actions. Conf
 ## Credits
 
 Weather: [Open-Meteo](https://open-meteo.com/). Font: [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono), SIL Open Font License.
+
+### Wallpaper interaction and Recent Apps
+
+DOT accepts launcher-generated wallpaper tap commands only, rather than raw touch events. Touch actions are also suppressed during wallpaper zoom transitions and while locked or in preview. Some launchers do not send compatible wallpaper tap commands; in that case DOT remains display-only. The in-app interaction settings are unchanged.
