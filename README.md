@@ -19,8 +19,8 @@ An AMOLED-friendly Android live wallpaper with a pixel-matrix clock, terminal-st
 
 ## Configure
 
-- **Dashboard:** Change the Primary / Secondary layout using the Secondary dashboard switch in DOT. The wallpaper itself does not accept touches.
-- **App showcase:** Choose and reorder up to five apps. Configure icon size, row placement, notification dots, count bars, labels and animation style. Counts represent active Android notification entries, not actual unread messages or missed calls. No message text is displayed.
+- **Dashboard:** Change the Primary / Secondary layout using the Secondary dashboard switch in DOT. Optional clock touch interaction can also switch layouts.
+- **App showcase:** Choose and reorder up to five apps; switch between Dotted and Solid icons, configure sizes, placement and notification effects. Counts are active Android notification entries. Enable wallpaper interaction and app taps to launch selected apps on supported launchers.
 - **Weather:** Enter a city in DOT and tap Save weather location. Open-Meteo supplies temperature and sunset; no GPS permission or API key is required. City names are sent to the geocoding service.
 - **Steps:** Tap Enable step counter and grant Physical activity permission. The daily goal is 10,000 steps. Counts can be incomplete when the service is stopped or the sensor is unavailable.
 - **Music:** Tap Enable music and notification display and grant DOT notification access if you trust the app. This sensitive permission allows media-session metadata access. DOT displays track and artist information without playback controls.
@@ -28,7 +28,7 @@ An AMOLED-friendly Android live wallpaper with a pixel-matrix clock, terminal-st
 
 ## Appearance and animation
 
-In DOT settings, adjust the dashboard scale and position, clock and text size, pixel typography, progress dot shape, three custom colors, and individual module visibility. Set your step goal, select notification animation style (Sweep, Pulse or Bar), and adjust initialization and notification duration. Use Test notification animation and return to the home screen. The wallpaper is entirely non-interactive. Reset appearance defaults preserves the city and selected apps.
+In DOT settings, adjust the dashboard scale and position, clock and text size, pixel typography, progress dot shape, three custom colors, and individual module visibility. Set your step goal, select notification animation style (Sweep, Pulse or Bar), and adjust initialization and notification duration. Use Test notification animation and return to the home screen. Wallpaper interaction is disabled by default; enable it in settings to allow clock layout switching and app launching. Reset appearance defaults preserves the city and selected apps.
 
 ## Update
 
@@ -36,7 +36,7 @@ Install a newer APK over the existing app. Do not uninstall unless transitioning
 
 ## Build from source
 
-Install JDK 17, Gradle 8.9, Android SDK platform 35 and build-tools 35.0.0. Clone this repository and run:
+Install JDK 17, Gradle 8.13, Android SDK platform 35 and build-tools 35.0.0. Clone this repository and run:
 
 ```bash
 gradle assembleDebug
