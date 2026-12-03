@@ -9,7 +9,7 @@ import java.util.Locale
 import kotlin.math.sin
 
 /** Configurable notification row. Never reads notification contents. */
-class ShowcaseRenderer(private val context: Context) {
+class ShowcaseRenderer(private val context: Context, private val preview: Boolean = false) {
     private val prefs = context.getSharedPreferences("dot", 0)
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val icons = mutableMapOf<String, Bitmap>()
@@ -18,18 +18,24 @@ class ShowcaseRenderer(private val context: Context) {
     private val started = mutableMapOf<String, Long>()
     private var testToken = prefs.getLong("test_animation", 0)
     private var testStarted = 0L
-    private var testPending = testToken > 0L && SystemClock.elapsedRealtime() - testToken in 0L..60000L
+    private var testPending = !preview && testToken > 0L && SystemClock.elapsedRealtime() - testToken in 0L..60000L
 
     private fun packages() = prefs.getString("showcase", "").orEmpty()
         .split(",").filter { it.isNotBlank() }.take(5)
 
     private fun duration() = prefs.getInt("notification_ms", 2400).coerceIn(400, 6000).toLong()
 
+    fun previewTest() {
+        val now = SystemClock.elapsedRealtime()
+        testStarted = now
+        packages().forEach { started[it] = now }
+    }
+
     fun update(visible: Boolean) {
         if (!visible) return
         val now = SystemClock.elapsedRealtime()
         val token = prefs.getLong("test_animation", 0)
-        if (token != testToken) {
+        if (!preview && token != testToken) {
             testToken = token
             testPending = true
         }
