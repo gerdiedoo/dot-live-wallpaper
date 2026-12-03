@@ -28,7 +28,7 @@ An AMOLED-friendly Android live wallpaper with a pixel-matrix clock, terminal-st
 
 ## Appearance and animation
 
-In DOT settings, adjust the dashboard scale and position, clock and text size, pixel typography, progress dot shape, three custom colors, and individual module visibility. Set your step goal, select notification animation style (Sweep, Pulse or Bar), and adjust initialization and notification duration. Use Test notification animation and return to the home screen. Wallpaper interaction is disabled by default; enable it in settings to allow clock layout switching and app launching. Reset appearance defaults preserves the city and selected apps.
+In DOT settings, adjust the dashboard scale and position, clock and text size, pixel typography, progress dot shape, three custom colors, and individual module visibility. Set your step goal, select notification animation style (Sweep, Pulse or Bar), and adjust initialization and notification duration. Use Test notification animation and return to the home screen. Wallpaper interaction is disabled by default; enable ON — Interactive wallpaper in the Wallpaper Interaction section at the top of DOT settings. The clock and app-launch switches can then be controlled individually. The installed app version appears at the top of the screen. Reset appearance defaults preserves the city and selected apps.
 
 ## Update
 
@@ -36,7 +36,7 @@ Install a newer APK over the existing app. Do not uninstall unless transitioning
 
 ## Build from source
 
-Install JDK 17, Gradle 8.13, Android SDK platform 35 and build-tools 35.0.0. Clone this repository and run:
+Install JDK 17, Gradle 9.9.3, Android SDK platform 35 and build-tools 36.0.0. Clone this repository and run:
 
 ```bash
 gradle assembleDebug
