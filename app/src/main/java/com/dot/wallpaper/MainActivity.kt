@@ -1,84 +1,233 @@
 package com.dot.wallpaper
 
-import android.app.*
-import android.content.*
+import android.Manifest
+import android.app.Activity
+import android.app.AlertDialog
+import android.app.WallpaperManager
+import android.content.ComponentName
+import android.content.Intent
+import android.graphics.Color
+import android.graphics.Typeface
+import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
+import android.provider.Settings
 import android.widget.*
 
-class MainActivity: Activity() {
+class MainActivity : Activity() {
+    private val prefs by lazy { getSharedPreferences("dot", 0) }
+    private lateinit var layout: LinearLayout
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val layout = LinearLayout(this).apply {
-            orientation = 1
-            setPadding(40, 80, 40, 40)
-        }
+        renderSettings()
+    }
+
+    private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+
+    private fun heading(value: String) {
         layout.addView(TextView(this).apply {
-            text ="DOT\nDual dashboard\n\nTap the clock to change layouts. Hide launcher icons for the cleanest look."
-            textSize = 24f
-        })
-        layout.addView(Button(this).apply {
-            text ="Set live wallpaper"
-            setOnClickListener {
-                startActivity(Intent(WallpaperManager.ACTION_CHANGE_LIVE_WALLPAPER).putExtra(WallpaperManager.EXTRA_LIVE_WALLPAPER_COMPONENT, ComponentName(this@MainActivity, DotWallpaper::class.java)))
-            }
-        })
-        layout.addView(Button(this).apply {
-            text = "Enable music and notification display"
-            setOnClickListener {
-                startActivity(Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-            }
-        })
-        layout.addView(TextView(this).apply {
-            text ="Enable DOT music access in Notification access, then play a song. DOT reads media session information locally."
-        })
-        val prefs = getSharedPreferences("dot", 0)
-        val city = EditText(this).apply {
-            hint ="Weather city (e.g. Naga)"
-            setSingleLine(true)
-            setText(prefs.getString("city",""))
-        }
-        layout.addView(city)
-        layout.addView(Button(this).apply {
-            text ="Save weather location"
-            setOnClickListener {
-                prefs.edit().putString("city", city.text.toString().trim()).apply()
-                Toast.makeText(this@MainActivity,"Weather location saved", Toast.LENGTH_SHORT).show()
-            }
-        })
-        layout.addView(Button(this).apply {
-            text ="Enable step counter"
-            setOnClickListener {
-                if (android.os.Build.VERSION.SDK_INT>=29) requestPermissions(arrayOf(android.Manifest.permission.ACTIVITY_RECOGNITION), 42) else Toast.makeText(this@MainActivity,"Step sensor enabled if available", Toast.LENGTH_SHORT).show()
-            }
-        })
-        layout.addView(Button(this).apply {
-            text = "Choose showcased apps"
-            setOnClickListener { chooseApps() }
-        })
-        layout.addView(Switch(this).apply {
-            text = "Secondary dashboard"
-            isChecked = prefs.getBoolean("dashboard", false)
-            setOnCheckedChangeListener { _, checked ->
-                prefs.edit().putBoolean("dashboard", checked).apply()
-            }
-        })
-        setContentView(ScrollView(this).apply {
-            addView(layout)
+            text = value
+            textSize = 17f
+            typeface = Typeface.MONOSPACE
+            setTextColor(Color.rgb(90, 174, 194))
+            setPadding(0, dp(20), 0, dp(8))
         })
     }
+
+    private fun note(value: String) {
+        layout.addView(TextView(this).apply {
+            text = value
+            textSize = 13f
+            setPadding(0, dp(4), 0, dp(8))
+        })
+    }
+
+    private fun button(value: String, action: () -> Unit) {
+        layout.addView(Button(this).apply {
+            text = value
+            setOnClickListener { action() }
+        })
+    }
+
+    private fun toggle(title: String, key: String, default: Boolean = true) {
+        layout.addView(Switch(this).apply {
+            text = title
+            isChecked = prefs.getBoolean(key, default)
+            setPadding(0, dp(7), 0, dp(7))
+            setOnCheckedChangeListener { _, value -> prefs.edit().putBoolean(key, value).apply() }
+        })
+    }
+
+    private fun slider(title: String, key: String, low: Int, high: Int, default: Int, step: Int = 1, suffix: String = "") {
+        val value = prefs.getInt(key, default).coerceIn(low, high)
+        val label = TextView(this).apply { text = "$title: $value$suffix" }
+        layout.addView(label)
+        layout.addView(SeekBar(this).apply {
+            max = (high - low) / step
+            progress = (value - low) / step
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(bar: SeekBar?, progress: Int, fromUser: Boolean) {
+                    val next = low + progress * step
+                    label.text = "$title: $next$suffix"
+                    if (fromUser) prefs.edit().putInt(key, next).apply()
+                }
+                override fun onStartTrackingTouch(bar: SeekBar?) {}
+                override fun onStopTrackingTouch(bar: SeekBar?) {}
+            })
+        })
+    }
+
+    private fun choice(title: String, key: String, options: Array<String>, default: String) {
+        button("$title: " + prefs.getString(key, default)) {
+            val index = options.indexOf(prefs.getString(key, default))
+            AlertDialog.Builder(this).setTitle(title)
+                .setSingleChoiceItems(options, index) { dialog, position ->
+                    prefs.edit().putString(key, options[position]).apply()
+                    dialog.dismiss()
+                    renderSettings()
+                }.setNegativeButton("Cancel", null).show()
+        }
+    }
+
+    private fun color(title: String, key: String, default: Int) {
+        val value = String.format("#%06X", prefs.getInt(key, default) and 0xFFFFFF)
+        button("$title: $value") {
+            val input = EditText(this).apply { setSingleLine(true); setText(value) }
+            val dialog = AlertDialog.Builder(this).setTitle(title)
+                .setMessage("Enter a color as #RRGGBB.")
+                .setView(input).setPositiveButton("Save", null)
+                .setNegativeButton("Cancel", null).create()
+            dialog.setOnShowListener {
+                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                    val raw = input.text.toString().trim()
+                    if (!raw.matches(Regex("#[0-9a-fA-F]{6}"))) input.error = "Use #RRGGBB"
+                    else {
+                        prefs.edit().putInt(key, Color.parseColor(raw)).apply()
+                        dialog.dismiss()
+                        renderSettings()
+                    }
+                }
+            }
+            dialog.show()
+        }
+    }
+
+    private fun renderSettings() {
+        layout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(18), dp(20), dp(28))
+        }
+        heading("DOT / CONFIGURATION")
+        note("All wallpaper elements are display-only. Changes apply when the wallpaper next draws.")
+        button("Set live wallpaper") {
+            startActivity(Intent(WallpaperManager.ACTION_CHANGE_LIVE_WALLPAPER)
+                .putExtra(WallpaperManager.EXTRA_LIVE_WALLPAPER_COMPONENT,
+                    ComponentName(this, DotWallpaper::class.java)))
+        }
+        heading("01 / LAYOUT")
+        toggle("Secondary dashboard", "dashboard", false)
+        slider("Dashboard scale", "rail_scale", 55, 100, 90, 5, "%")
+        slider("Dashboard horizontal offset", "rail_x", -10, 260, 0, 5)
+        slider("Dashboard vertical offset", "rail_y", -20, 100, 0, 5)
+        slider("Clock size", "clock_size", 60, 110, 100, 5, "%")
+        slider("Text size", "font_size", 75, 125, 100, 5, "%")
+        toggle("Dot-matrix lettering", "pixel_font")
+        toggle("Hollow inactive clock pixels", "clock_outlines")
+        toggle("Round clock pixels", "round_clock", false)
+        toggle("Round progress dots", "round_dots")
+
+        heading("02 / COLORS")
+        color("Primary text and icons", "text_color", Color.rgb(235, 235, 235))
+        color("Notification / red accent", "accent_color", Color.rgb(190, 62, 67))
+        color("Secondary / cyan accent", "secondary_color", Color.rgb(90, 174, 194))
+
+        heading("03 / DASHBOARD MODULES")
+        listOf("clock" to "Clock", "alarm" to "Next alarm", "battery" to "Battery",
+            "system" to "Sound and screen metrics", "connection" to "Connection",
+            "weather" to "Weather and sunset", "steps" to "Steps",
+            "date" to "Calendar date", "music" to "Music metadata",
+            "footer" to "Uptime and device model").forEach { (key, title) ->
+            toggle(title, "show_$key")
+        }
+        val city = EditText(this).apply {
+            hint = "Weather city"
+            setSingleLine(true)
+            setText(prefs.getString("city", ""))
+        }
+        layout.addView(city)
+        button("Save weather location") {
+            prefs.edit().putString("city", city.text.toString().trim()).apply()
+            Toast.makeText(this, "Location saved", Toast.LENGTH_SHORT).show()
+        }
+        slider("Daily step goal", "step_goal", 1000, 30000, 10000, 500)
+        button("Enable step counter") {
+            if (Build.VERSION.SDK_INT >= 29) requestPermissions(arrayOf(Manifest.permission.ACTIVITY_RECOGNITION), 42)
+            else Toast.makeText(this, "Step sensor enabled if supported", Toast.LENGTH_SHORT).show()
+        }
+
+        heading("04 / APP SHOWCASE")
+        toggle("Show app symbols", "show_apps")
+        button("Choose showcased apps (up to five)") { chooseApps() }
+        button("Reorder showcased apps") { reorderApps() }
+        slider("Row vertical position", "showcase_y", 550, 780, 762, 2)
+        slider("Row width", "showcase_width", 180, 400, 390, 10)
+        slider("Icon size", "icon_size", 18, 42, 31)
+        toggle("Notification dots", "show_dots")
+        toggle("Notification counts", "show_counts")
+        toggle("Colored count bars", "count_bar")
+        toggle("Use app names instead of UNREAD / MISSED", "app_names", false)
+        note("Counts are active Android notification entries, not verified unread messages or missed calls. No message content is shown.")
+        button("Enable music and notification access") {
+            startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+        }
+
+        heading("05 / ANIMATIONS")
+        toggle("Unlock and layout initialization", "boot_animation")
+        slider("Initialization duration", "boot_ms", 400, 6000, 2400, 200, " ms")
+        toggle("Notification animations", "notification_animation")
+        choice("Notification effect", "notification_style", arrayOf("Sweep", "Pulse", "Bar"), "Sweep")
+        slider("Notification duration", "notification_ms", 400, 6000, 2400, 200, " ms")
+        button("Test notification animation") {
+            prefs.edit().putLong("test_animation", SystemClock.elapsedRealtime()).apply()
+            Toast.makeText(this, "Return to home screen to see the test", Toast.LENGTH_LONG).show()
+        }
+        button("Reset appearance defaults") {
+            AlertDialog.Builder(this).setTitle("Reset appearance?")
+                .setMessage("Keeps the city and selected apps.")
+                .setPositiveButton("Reset") { _, _ ->
+                    val editor = prefs.edit()
+                    prefs.all.keys.filter {
+                        it.startsWith("show_") || it in setOf("dashboard", "rail_scale", "rail_x", "rail_y",
+                            "clock_size", "font_size", "pixel_font", "clock_outlines", "round_clock", "round_dots",
+                            "text_color", "accent_color", "secondary_color", "step_goal", "showcase_y",
+                            "showcase_width", "icon_size", "count_bar", "app_names", "boot_animation",
+                            "boot_ms", "notification_animation", "notification_style", "notification_ms")
+                    }.forEach { editor.remove(it) }
+                    editor.apply()
+                    renderSettings()
+                }.setNegativeButton("Cancel", null).show()
+        }
+        setContentView(ScrollView(this).apply { addView(layout) })
+    }
+
+    private fun selection() = prefs.getString("showcase", "").orEmpty().split(",")
+        .filter { it.isNotBlank() }.toMutableList()
+
+    private fun appLabel(pkg: String): String = try {
+        packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString()
+    } catch (_: Exception) { pkg }
+
     private fun chooseApps() {
-        val prefs = getSharedPreferences("dot", 0)
         val apps = packageManager.queryIntentActivities(
             Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0
         ).distinctBy { it.activityInfo.packageName }
             .filter { it.activityInfo.packageName != packageName }
             .sortedBy { it.loadLabel(packageManager).toString().lowercase() }
-        val selected = prefs.getString("showcase", "").orEmpty().split(",")
-            .filter { it.isNotBlank() }.toMutableList()
+        val selected = selection().filter { pkg -> apps.any { it.activityInfo.packageName == pkg } }.toMutableList()
         val labels = apps.map { it.loadLabel(packageManager).toString() }.toTypedArray()
         val checked = BooleanArray(apps.size) { apps[it].activityInfo.packageName in selected }
-        AlertDialog.Builder(this)
-            .setTitle("Showcase up to 5 apps")
+        AlertDialog.Builder(this).setTitle("Showcase up to five apps")
             .setMultiChoiceItems(labels, checked) { dialog, index, enabled ->
                 val pkg = apps[index].activityInfo.packageName
                 if (enabled && pkg !in selected) {
@@ -87,11 +236,22 @@ class MainActivity: Activity() {
                         Toast.makeText(this, "Choose up to five apps", Toast.LENGTH_SHORT).show()
                     } else selected.add(pkg)
                 } else if (!enabled) selected.remove(pkg)
-            }
-            .setPositiveButton("Save") { _, _ ->
+            }.setPositiveButton("Save") { _, _ ->
                 prefs.edit().putString("showcase", selected.joinToString(",")).apply()
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
+            }.setNegativeButton("Cancel", null).show()
+    }
+
+    private fun reorderApps() {
+        val selected = selection()
+        if (selected.isEmpty()) {
+            Toast.makeText(this, "Choose apps first", Toast.LENGTH_SHORT).show()
+            return
+        }
+        AlertDialog.Builder(this).setTitle("Tap an app to move it to the front")
+            .setItems(selected.map { appLabel(it) }.toTypedArray()) { _, index ->
+                selected.add(0, selected.removeAt(index))
+                prefs.edit().putString("showcase", selected.joinToString(",")).apply()
+                reorderApps()
+            }.setPositiveButton("Done", null).show()
     }
 }
