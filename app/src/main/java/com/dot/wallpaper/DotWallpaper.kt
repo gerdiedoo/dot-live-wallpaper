@@ -5,15 +5,8 @@ import android.app.KeyguardManager
 import android.graphics.*
 import android.os.*
 import android.content.*
-import android.media.AudioManager
-import android.media.MediaMetadata
-import android.media.session.*
-import android.text.TextUtils
-import android.net.*
-import android.provider.Settings
+import android.app.WallpaperManager
 import android.view.*
-import java.text.SimpleDateFormat
-import java.util.*
 
 class DotWallpaper: WallpaperService() {
     override fun onCreateEngine(): Engine  =  DotEngine()
@@ -27,16 +20,9 @@ class DotWallpaper: WallpaperService() {
         private var dashboard = false
         private var w = 1
         private var h = 1
-        private var touchesEnabled = false
-        private var downX = 0f
-        private var downY = 0f
-        private var downTime = 0L
-        private var trackingTap = false
-        private val interactionListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-            if (key == "interactive" || key == null) {
-                handler.post { syncTouchSetting() }
-            }
-        }
+        private var wallpaperZoom = 0f
+        private var interactionBlockedUntil = 0L
+        private var lastTap = -1000L
         private var pendingUnlock = false
         private var registered = false
         private val unlockReceiver = object: BroadcastReceiver() {
@@ -44,6 +30,7 @@ class DotWallpaper: WallpaperService() {
                 when (intent?.action) {
                     Intent.ACTION_SCREEN_OFF -> {
                         pendingUnlock = true
+                        interactionBlockedUntil = SystemClock.uptimeMillis() + 250L
                         handler.removeCallbacks(tick)
                     }
                     Intent.ACTION_SCREEN_ON -> {
@@ -67,8 +54,9 @@ class DotWallpaper: WallpaperService() {
         override fun onCreate(holder: SurfaceHolder) {
             super.onCreate(holder)
             data.acquire()
-            prefs.registerOnSharedPreferenceChangeListener(interactionListener)
-            syncTouchSetting()
+            // Raw touch events also arrive while the wallpaper is behind Overview.
+            // Accept only explicit taps sent by the launcher workspace instead.
+            setTouchEventsEnabled(false)
             dashboard = getSharedPreferences("dot", 0).getBoolean("dashboard", false)
             val filter = IntentFilter().apply {
                 addAction(Intent.ACTION_SCREEN_OFF)
@@ -81,6 +69,7 @@ class DotWallpaper: WallpaperService() {
         }
         override fun onVisibilityChanged(v: Boolean) {
             visible = v
+            interactionBlockedUntil = SystemClock.uptimeMillis() + 200L
             handler.removeCallbacks(tick)
             if (v) {
                 data.startSteps()
@@ -99,7 +88,6 @@ class DotWallpaper: WallpaperService() {
             super.onSurfaceDestroyed(holder)
         }
         override fun onDestroy() {
-            prefs.unregisterOnSharedPreferenceChangeListener(interactionListener)
             data.release()
             handler.removeCallbacks(tick)
             if (registered) {
@@ -110,7 +98,6 @@ class DotWallpaper: WallpaperService() {
         }
         private fun draw() {
             handler.removeCallbacks(tick)
-            syncTouchSetting()
             val awake = (getSystemService(POWER_SERVICE) as PowerManager).isInteractive
             val ready = visible && unlocked() && awake
             renderer.update(ready)
@@ -134,50 +121,47 @@ class DotWallpaper: WallpaperService() {
             }
         }
 
-        private fun syncTouchSetting() {
-            val enabled = prefs.getBoolean("interactive", false) && !isPreview
-            if (enabled != touchesEnabled) {
-                touchesEnabled = enabled
-                trackingTap = false
-                setTouchEventsEnabled(enabled)
-            }
+        override fun onZoomChanged(zoom: Float) {
+            super.onZoomChanged(zoom)
+            wallpaperZoom = zoom
+            // Suppress input until the launcher has settled after a zoom transition.
+            interactionBlockedUntil = SystemClock.uptimeMillis() + 200L
         }
 
-        override fun onTouchEvent(event: MotionEvent) {
-            if (!touchesEnabled || !prefs.getBoolean("interactive", false) || !visible || !unlocked()) {
-                trackingTap = false
-                super.onTouchEvent(event)
-                return
-            }
-            val x = event.x * 420f / w.coerceAtLeast(1)
-            val y = event.y * 900f / h.coerceAtLeast(1)
-            when (event.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
-                    downX = x
-                    downY = y
-                    downTime = SystemClock.uptimeMillis()
-                    trackingTap = true
-                }
-                MotionEvent.ACTION_MOVE -> {
-                    if (kotlin.math.abs(x - downX) > 12f || kotlin.math.abs(y - downY) > 12f) {
-                        trackingTap = false
-                    }
-                }
-                MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_POINTER_DOWN -> trackingTap = false
-                MotionEvent.ACTION_UP -> {
-                    val tap = trackingTap && SystemClock.uptimeMillis() - downTime < 500L &&
-                        kotlin.math.abs(x - downX) <= 12f && kotlin.math.abs(y - downY) <= 12f
-                    trackingTap = false
-                    if (tap) handleTap(x, y)
+        private fun canInteract(): Boolean {
+            val awake = (getSystemService(POWER_SERVICE) as PowerManager).isInteractive
+            return prefs.getBoolean("interactive", false) &&
+                !isPreview && visible && awake && unlocked() &&
+                wallpaperZoom <= 0.01f &&
+                SystemClock.uptimeMillis() >= interactionBlockedUntil
+        }
+
+        override fun onCommand(
+            action: String?,
+            x: Int,
+            y: Int,
+            z: Int,
+            extras: Bundle?,
+            resultRequested: Boolean
+        ): Bundle? {
+            if (action == WallpaperManager.COMMAND_TAP && canInteract()) {
+                val now = SystemClock.uptimeMillis()
+                if (now - lastTap >= 350L) {
+                    lastTap = now
+                    handleTap(
+                        x * 420f / w.coerceAtLeast(1),
+                        y * 900f / h.coerceAtLeast(1)
+                    )
                 }
             }
-            super.onTouchEvent(event)
+            return super.onCommand(action, x, y, z, extras, resultRequested)
         }
 
         private fun handleTap(x: Float, y: Float) {
+            if (!canInteract()) return
             if (prefs.getBoolean("tap_apps", true)) {
                 val pkg = renderer.packageAt(x, y)
-                if (pkg != null && renderer.packageAt(downX, downY) == pkg) {
+                if (pkg != null) {
                     try {
                         val intent = packageManager.getLaunchIntentForPackage(pkg) ?: return
                         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
