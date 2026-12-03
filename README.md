@@ -26,9 +26,13 @@ An AMOLED-friendly Android live wallpaper with a pixel-matrix clock, terminal-st
 - **Music:** Tap Enable music and notification display and grant DOT notification access if you trust the app. This sensitive permission allows media-session metadata access. DOT displays track and artist information without playback controls.
 - Other dashboard elements are display-only.
 
+## Live wallpaper editor
+
+Open DOT to see a persistent live preview above the scrolling settings. It uses the same canvas renderer and preferences as the wallpaper. Adjust sliders, colors, module visibility and app icons to see changes immediately. Use the section shortcuts to navigate the settings. Expand opens a larger preview. Replay unlock and Test alert play animations locally in the preview without leaving DOT. Changes are saved automatically. The preview does not launch apps when tapped; your home screen retains its own interaction settings. Android launcher icons and widgets are not included in the wallpaper preview.
+
 ## Appearance and animation
 
-In DOT settings, adjust the dashboard scale and position, clock and text size, pixel typography, progress dot shape, three custom colors, and individual module visibility. Set your step goal, select notification animation style (Sweep, Pulse or Bar), and adjust initialization and notification duration. Use Test notification animation and return to the home screen. Wallpaper interaction is disabled by default; enable ON — Interactive wallpaper in the Wallpaper Interaction section at the top of DOT settings. The clock and app-launch switches can then be controlled individually. The installed app version appears at the top of the screen. Reset appearance defaults preserves the city and selected apps.
+In DOT settings, adjust the dashboard scale and position, clock and text size, pixel typography, progress dot shape, three custom colors, and individual module visibility. Set your step goal, select notification animation style (Sweep, Pulse or Bar), and adjust initialization and notification duration. Use Test alert in the live editor to preview notification animations. Wallpaper interaction is disabled by default; enable ON — Interactive wallpaper in the Wallpaper Interaction section at the top of DOT settings. The clock and app-launch switches can then be controlled individually. The installed app version appears at the top of the screen. Reset appearance defaults preserves the city and selected apps.
 
 ## Update
 
