@@ -1,401 +1,523 @@
 package com.dot.wallpaper
 
 import android.Manifest
-import android.app.Activity
-import android.app.AlertDialog
 import android.app.WallpaperManager
 import android.content.ComponentName
 import android.content.Intent
-import android.graphics.Color
-import android.graphics.Typeface
+import android.content.SharedPreferences
 import android.os.Build
 import android.os.Bundle
-import android.os.SystemClock
 import android.provider.Settings
-import android.widget.*
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import kotlin.math.roundToInt
 
-class MainActivity : Activity() {
+private val Ink = Color(0xFF080808)
+private val Panel = Color(0xFF18191B)
+private val Line = Color(0xFF303236)
+private val Muted = Color(0xFF9B9EA4)
+private val Red = Color(0xFFFF6168)
+private val Cyan = Color(0xFF83CAD5)
+private val White = Color(0xFFF2F2F2)
+
+private val EditorColors = darkColorScheme(
+    primary = Red, onPrimary = Ink, secondary = Cyan,
+    background = Ink, onBackground = White,
+    surface = Panel, onSurface = White, onSurfaceVariant = Muted,
+    outline = Line, surfaceVariant = Color(0xFF232528)
+)
+
+private data class AppChoice(val pkg: String, val name: String)
+private data class ColorChoice(val title: String, val key: String, val default: Int)
+private val palette = listOf(
+    ColorChoice("Primary text & icons", "text_color", 0xFFEBEBEB.toInt()),
+    ColorChoice("Notification accent", "accent_color", 0xFFBE3E43.toInt()),
+    ColorChoice("Secondary accent", "secondary_color", 0xFF5AAEC2.toInt())
+)
+
+class MainActivity : ComponentActivity() {
     private val prefs by lazy { getSharedPreferences("dot", 0) }
-    private lateinit var layout: LinearLayout
-    private lateinit var preview: WallpaperPreviewView
-    private lateinit var settingsScroll: ScrollView
-    private val sectionViews = linkedMapOf<String, TextView>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        renderSettings()
-    }
-
-    private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
-
-    private fun heading(value: String) {
-        val header = TextView(this).apply {
-            text = value
-            textSize = 17f
-            typeface = Typeface.MONOSPACE
-            setTextColor(Color.rgb(90, 174, 194))
-            setPadding(0, dp(20), 0, dp(8))
-        }
-        layout.addView(header)
-        sectionViews[value] = header
-    }
-
-    private fun note(value: String) {
-        layout.addView(TextView(this).apply {
-            text = value
-            textSize = 13f
-            setPadding(0, dp(4), 0, dp(8))
-        })
-    }
-
-    private fun button(value: String, action: () -> Unit) {
-        layout.addView(Button(this).apply {
-            text = value
-            setOnClickListener { action() }
-        })
-    }
-
-    private fun toggle(title: String, key: String, default: Boolean = true) {
-        layout.addView(Switch(this).apply {
-            text = title
-            isChecked = prefs.getBoolean(key, default)
-            setPadding(0, dp(7), 0, dp(7))
-            setOnCheckedChangeListener { _, value -> prefs.edit().putBoolean(key, value).apply() }
-        })
-    }
-
-    private fun slider(title: String, key: String, low: Int, high: Int, default: Int, step: Int = 1, suffix: String = "") {
-        val value = prefs.getInt(key, default).coerceIn(low, high)
-        val label = TextView(this).apply { text = "$title: $value$suffix" }
-        layout.addView(label)
-        layout.addView(SeekBar(this).apply {
-            max = (high - low) / step
-            progress = (value - low) / step
-            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(bar: SeekBar?, progress: Int, fromUser: Boolean) {
-                    val next = low + progress * step
-                    label.text = "$title: $next$suffix"
-                    if (fromUser) prefs.edit().putInt(key, next).apply()
-                }
-                override fun onStartTrackingTouch(bar: SeekBar?) {}
-                override fun onStopTrackingTouch(bar: SeekBar?) {}
-            })
-        })
-    }
-
-    private fun choice(title: String, key: String, options: Array<String>, default: String) {
-        val control = Button(this).apply { text = "$title: " + prefs.getString(key, default) }
-        layout.addView(control)
-        control.setOnClickListener {
-            val index = options.indexOf(prefs.getString(key, default))
-            AlertDialog.Builder(this).setTitle(title)
-                .setSingleChoiceItems(options, index) { dialog, position ->
-                    prefs.edit().putString(key, options[position]).apply()
-                    dialog.dismiss()
-                    control.text = "$title: " + options[position]
-                }.setNegativeButton("Cancel", null).show()
-        }
-    }
-
-    private fun color(title: String, key: String, default: Int) {
-        val value = String.format("#%06X", prefs.getInt(key, default) and 0xFFFFFF)
-        val control = Button(this).apply { text = "$title: $value" }
-        layout.addView(control)
-        control.setOnClickListener {
-            val input = EditText(this).apply { setSingleLine(true); setText(String.format("#%06X", prefs.getInt(key, default) and 0xFFFFFF)) }
-            val dialog = AlertDialog.Builder(this).setTitle(title)
-                .setMessage("Enter a color as #RRGGBB.")
-                .setView(input).setPositiveButton("Save", null)
-                .setNegativeButton("Cancel", null).create()
-            dialog.setOnShowListener {
-                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                    val raw = input.text.toString().trim()
-                    if (!raw.matches(Regex("#[0-9a-fA-F]{6}"))) input.error = "Use #RRGGBB"
-                    else {
-                        prefs.edit().putInt(key, Color.parseColor(raw)).apply()
-                        dialog.dismiss()
-                        control.text = "$title: " + raw.uppercase()
-                    }
-                }
-            }
-            dialog.show()
-        }
-    }
-
-    private fun renderSettings() {
-        val oldScroll = if (::settingsScroll.isInitialized) settingsScroll.scrollY else 0
-        sectionViews.clear()
-        layout = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(18), dp(20), dp(28))
-        }
-        note("Customize below and see the result in the live preview above. Changes save automatically.")
-        button("Set live wallpaper") {
-            startActivity(Intent(WallpaperManager.ACTION_CHANGE_LIVE_WALLPAPER)
-                .putExtra(WallpaperManager.EXTRA_LIVE_WALLPAPER_COMPONENT,
-                    ComponentName(this, DotWallpaper::class.java)))
-        }
-        heading("WALLPAPER INTERACTION")
-        val mode = TextView(this).apply {
-            textSize = 16f
-            setPadding(0, dp(8), 0, dp(8))
-        }
-        layout.addView(mode)
-        val options = RadioGroup(this).apply {
-            orientation = RadioGroup.VERTICAL
-        }
-        val disabled = RadioButton(this).apply {
-            id = android.view.View.generateViewId()
-            text = "OFF — Display only"
-        }
-        val enabled = RadioButton(this).apply {
-            id = android.view.View.generateViewId()
-            text = "ON — Interactive wallpaper"
-        }
-        options.addView(disabled)
-        options.addView(enabled)
-        layout.addView(options)
-        val clock = Switch(this).apply {
-            text = "Tap clock to switch layouts"
-            isChecked = prefs.getBoolean("tap_clock", true)
-            setOnCheckedChangeListener { _, checked ->
-                prefs.edit().putBoolean("tap_clock", checked).apply()
+        enableEdgeToEdge()
+        setContent {
+            MaterialTheme(colorScheme = EditorColors) {
+                Editor()
             }
         }
-        val apps = Switch(this).apply {
-            text = "Tap showcased icons to launch apps"
-            isChecked = prefs.getBoolean("tap_apps", true)
-            setOnCheckedChangeListener { _, checked ->
-                prefs.edit().putBoolean("tap_apps", checked).apply()
-            }
-        }
-        layout.addView(clock)
-        layout.addView(apps)
-        fun updateInteraction(active: Boolean) {
-            mode.text = if (active) "Interaction: ENABLED" else "Interaction: DISABLED"
-            clock.isEnabled = active
-            apps.isEnabled = active
-        }
-        val active = prefs.getBoolean("interactive", false)
-        options.check(if (active) enabled.id else disabled.id)
-        updateInteraction(active)
-        options.setOnCheckedChangeListener { _, checkedId ->
-            val interactive = checkedId == enabled.id
-            prefs.edit().putBoolean("interactive", interactive).apply()
-            updateInteraction(interactive)
-        }
-        note("Applies immediately to the home-screen wallpaper. Android and your launcher must allow wallpaper touch events and app launches.")
-        choice("App icon style", "icon_style", arrayOf("Dotted", "Solid"), "Dotted")
-
-        heading("01 / LAYOUT")
-        toggle("Secondary dashboard", "dashboard", false)
-        slider("Dashboard scale", "rail_scale", 55, 100, 90, 5, "%")
-        slider("Dashboard horizontal offset", "rail_x", -10, 260, 0, 5)
-        slider("Dashboard vertical offset", "rail_y", -20, 100, 0, 5)
-        slider("Clock size", "clock_size", 60, 110, 100, 5, "%")
-        slider("Text size", "font_size", 75, 125, 100, 5, "%")
-        toggle("Dot-matrix lettering", "pixel_font")
-        toggle("Hollow inactive clock pixels", "clock_outlines")
-        toggle("Round clock pixels", "round_clock", false)
-        toggle("Round progress dots", "round_dots")
-
-        heading("02 / COLORS")
-        color("Primary text and icons", "text_color", Color.rgb(235, 235, 235))
-        color("Notification / red accent", "accent_color", Color.rgb(190, 62, 67))
-        color("Secondary / cyan accent", "secondary_color", Color.rgb(90, 174, 194))
-
-        heading("03 / DASHBOARD MODULES")
-        listOf("clock" to "Clock", "alarm" to "Next alarm", "battery" to "Battery",
-            "system" to "Sound and screen metrics", "connection" to "Connection",
-            "weather" to "Weather and sunset", "steps" to "Steps",
-            "date" to "Calendar date", "music" to "Music metadata",
-            "footer" to "Uptime and device model").forEach { (key, title) ->
-            toggle(title, "show_$key")
-        }
-        val city = EditText(this).apply {
-            hint = "Weather city"
-            setSingleLine(true)
-            setText(prefs.getString("city", ""))
-        }
-        layout.addView(city)
-        button("Save weather location") {
-            prefs.edit().putString("city", city.text.toString().trim()).apply()
-            Toast.makeText(this, "Location saved", Toast.LENGTH_SHORT).show()
-        }
-        slider("Daily step goal", "step_goal", 1000, 30000, 10000, 500)
-        button("Enable step counter") {
-            if (Build.VERSION.SDK_INT >= 29) requestPermissions(arrayOf(Manifest.permission.ACTIVITY_RECOGNITION), 42)
-            else Toast.makeText(this, "Step sensor enabled if supported", Toast.LENGTH_SHORT).show()
-        }
-
-        heading("04 / APP SHOWCASE")
-        toggle("Show app symbols", "show_apps")
-        button("Choose showcased apps (up to five)") { chooseApps() }
-        button("Reorder showcased apps") { reorderApps() }
-        slider("Row vertical position", "showcase_y", 550, 780, 762, 2)
-        slider("Row width", "showcase_width", 180, 400, 390, 10)
-        slider("Icon size", "icon_size", 18, 42, 31)
-        toggle("Notification dots", "show_dots")
-        toggle("Notification counts", "show_counts")
-        toggle("Colored count bars", "count_bar")
-        toggle("Use app names instead of UNREAD / MISSED", "app_names", false)
-        note("Counts are active Android notification entries, not verified unread messages or missed calls. No message content is shown.")
-        button("Enable music and notification access") {
-            startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-        }
-
-        heading("05 / ANIMATIONS")
-        toggle("Unlock and layout initialization", "boot_animation")
-        slider("Initialization duration", "boot_ms", 400, 6000, 2400, 200, " ms")
-        toggle("Notification animations", "notification_animation")
-        choice("Notification effect", "notification_style", arrayOf("Sweep", "Pulse", "Bar"), "Sweep")
-        slider("Notification duration", "notification_ms", 400, 6000, 2400, 200, " ms")
-        button("Test notification animation") {
-            preview.testNotification()
-        }
-        button("Replay unlock animation") { preview.replayInitialization() }
-        button("Reset appearance defaults") {
-            AlertDialog.Builder(this).setTitle("Reset appearance?")
-                .setMessage("Keeps the city and selected apps.")
-                .setPositiveButton("Reset") { _, _ ->
-                    val editor = prefs.edit()
-                    prefs.all.keys.filter {
-                        it.startsWith("show_") || it in setOf("dashboard", "rail_scale", "rail_x", "rail_y",
-                            "clock_size", "font_size", "pixel_font", "clock_outlines", "round_clock", "round_dots",
-                            "text_color", "accent_color", "secondary_color", "step_goal", "showcase_y",
-                            "showcase_width", "icon_size", "count_bar", "app_names", "boot_animation",
-                            "boot_ms", "notification_animation", "notification_style", "notification_ms",
-                            "icon_style", "interactive", "tap_clock", "tap_apps")
-                    }.forEach { editor.remove(it) }
-                    editor.apply()
-                    renderSettings()
-                }.setNegativeButton("Cancel", null).show()
-        }
-        settingsScroll = ScrollView(this).apply {
-            isFillViewport = true
-            addView(layout)
-        }
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.rgb(17, 17, 17))
-        }
-        val title = TextView(this).apply {
-            val version = packageManager.getPackageInfo(packageName, 0).versionName
-            text = "DOT / LIVE EDITOR    v$version"
-            textSize = 16f
-            typeface = Typeface.MONOSPACE
-            setTextColor(Color.WHITE)
-            setPadding(dp(16), dp(12), dp(16), dp(8))
-        }
-        root.addView(title)
-        preview = WallpaperPreviewView(this)
-        val height = (resources.displayMetrics.heightPixels * .34f).toInt()
-            .coerceIn(dp(150), dp(310))
-        root.addView(preview, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, height
-        ))
-        val actions = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-        }
-        fun quickAction(label: String, action: () -> Unit) {
-            actions.addView(Button(this).apply {
-                text = label
-                textSize = 11f
-                isAllCaps = false
-                setOnClickListener { action() }
-            }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        }
-        quickAction("Expand") { openFullPreview() }
-        quickAction("Replay unlock") { preview.replayInitialization() }
-        quickAction("Test alert") { preview.testNotification() }
-        root.addView(actions)
-        val navigation = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        sectionViews.forEach { (name, header) ->
-            navigation.addView(Button(this).apply {
-                text = name.substringAfter(" / ").lowercase().replaceFirstChar { it.uppercase() }
-                textSize = 11f
-                isAllCaps = false
-                setOnClickListener { settingsScroll.smoothScrollTo(0, header.top) }
-            })
-        }
-        root.addView(HorizontalScrollView(this).apply {
-            isHorizontalScrollBarEnabled = false
-            addView(navigation)
-        })
-        root.addView(settingsScroll, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
-        ))
-        setContentView(root)
-        settingsScroll.post { settingsScroll.scrollTo(0, oldScroll) }
     }
 
-    private fun openFullPreview() {
-        val full = WallpaperPreviewView(this)
-        val content = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(full, LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
-            ))
-            val buttons = LinearLayout(this@MainActivity)
-            listOf("Replay unlock" to { full.replayInitialization() },
-                "Test alert" to { full.testNotification() }).forEach { (label, action) ->
-                buttons.addView(Button(this@MainActivity).apply {
-                    text = label
-                    setOnClickListener { action() }
-                }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-            }
-            addView(buttons)
-        }
-        val dialog = AlertDialog.Builder(this).setTitle("Wallpaper preview")
-            .setView(content).setPositiveButton("Close", null).create()
-        dialog.show()
-        dialog.window?.setLayout(
-            android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-            (resources.displayMetrics.heightPixels * .92f).toInt()
-        )
+    private fun applyWallpaper() {
+        startActivity(Intent(WallpaperManager.ACTION_CHANGE_LIVE_WALLPAPER)
+            .putExtra(WallpaperManager.EXTRA_LIVE_WALLPAPER_COMPONENT,
+                ComponentName(this, DotWallpaper::class.java)))
     }
 
-    private fun selection() = prefs.getString("showcase", "").orEmpty().split(",")
-        .filter { it.isNotBlank() }.toMutableList()
-
-    private fun appLabel(pkg: String): String = try {
-        packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString()
-    } catch (_: Exception) { pkg }
-
-    private fun chooseApps() {
-        val apps = packageManager.queryIntentActivities(
+    private fun installedApps(): List<AppChoice> =
+        packageManager.queryIntentActivities(
             Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0
         ).distinctBy { it.activityInfo.packageName }
             .filter { it.activityInfo.packageName != packageName }
-            .sortedBy { it.loadLabel(packageManager).toString().lowercase() }
-        val selected = selection().filter { pkg -> apps.any { it.activityInfo.packageName == pkg } }.toMutableList()
-        val labels = apps.map { it.loadLabel(packageManager).toString() }.toTypedArray()
-        val checked = BooleanArray(apps.size) { apps[it].activityInfo.packageName in selected }
-        AlertDialog.Builder(this).setTitle("Showcase up to five apps")
-            .setMultiChoiceItems(labels, checked) { dialog, index, enabled ->
-                val pkg = apps[index].activityInfo.packageName
-                if (enabled && pkg !in selected) {
-                    if (selected.size >= 5) {
-                        (dialog as AlertDialog).listView.setItemChecked(index, false)
-                        Toast.makeText(this, "Choose up to five apps", Toast.LENGTH_SHORT).show()
-                    } else selected.add(pkg)
-                } else if (!enabled) selected.remove(pkg)
-            }.setPositiveButton("Save") { _, _ ->
-                prefs.edit().putString("showcase", selected.joinToString(",")).apply()
-            }.setNegativeButton("Cancel", null).show()
+            .map { AppChoice(it.activityInfo.packageName, it.loadLabel(packageManager).toString()) }
+            .sortedBy { it.name.lowercase() }
+
+    private fun appName(pkg: String): String = try {
+        packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString()
+    } catch (_: Exception) { pkg.substringAfterLast('.') }
+
+    private fun resetAppearance() {
+        val keys = setOf("dashboard", "rail_scale", "rail_x", "rail_y",
+            "clock_size", "font_size", "pixel_font", "clock_outlines", "round_clock",
+            "round_dots", "text_color", "accent_color", "secondary_color", "step_goal",
+            "showcase_y", "showcase_width", "icon_size", "count_bar", "app_names",
+            "boot_animation", "boot_ms", "notification_animation", "notification_style",
+            "notification_ms", "icon_style", "interactive", "tap_clock", "tap_apps")
+        val edit = prefs.edit()
+        prefs.all.keys.filter { it.startsWith("show_") || it in keys }.forEach { edit.remove(it) }
+        edit.apply()
     }
 
-    private fun reorderApps() {
-        val selected = selection()
-        if (selected.isEmpty()) {
-            Toast.makeText(this, "Choose apps first", Toast.LENGTH_SHORT).show()
-            return
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Composable
+    private fun Editor() {
+        // A preference snapshot also reflects changes made by the wallpaper service.
+        var values by remember { mutableStateOf(prefs.all.toMap()) }
+        DisposableEffect(Unit) {
+            val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
+                values = prefs.all.toMap()
+            }
+            prefs.registerOnSharedPreferenceChangeListener(listener)
+            values = prefs.all.toMap()
+            onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
         }
-        AlertDialog.Builder(this).setTitle("Tap an app to move it to the front")
-            .setItems(selected.map { appLabel(it) }.toTypedArray()) { _, index ->
-                selected.add(0, selected.removeAt(index))
-                prefs.edit().putString("showcase", selected.joinToString(",")).apply()
-                reorderApps()
-            }.setPositiveButton("Done", null).show()
+        fun bool(key: String, default: Boolean = true) = values[key] as? Boolean ?: default
+        fun int(key: String, default: Int) = values[key] as? Int ?: default
+        fun str(key: String, default: String) = values[key] as? String ?: default
+        fun put(key: String, value: Any) {
+            val edit = prefs.edit()
+            when (value) {
+                is Boolean -> edit.putBoolean(key, value)
+                is Int -> edit.putInt(key, value)
+                is String -> edit.putString(key, value)
+            }
+            edit.apply()
+            values = prefs.all.toMap()
+        }
+
+        val tabs = listOf("Layout", "Style", "Modules", "Apps", "Effects", "Interaction")
+        var tab by rememberSaveable { mutableStateOf("Layout") }
+        var sheet by rememberSaveable { mutableStateOf("") }
+        var expanded by rememberSaveable { mutableStateOf(false) }
+        var reset by rememberSaveable { mutableStateOf(false) }
+        val preview = remember { arrayOfNulls<WallpaperPreviewView>(1) }
+        val selected = str("showcase", "").split(",").filter { it.isNotBlank() }.take(5)
+        val version = remember { packageManager.getPackageInfo(packageName, 0).versionName ?: "" }
+
+        @Composable fun Toggle(title: String, key: String, default: Boolean = true, enabled: Boolean = true) {
+            SettingToggle(title, bool(key, default), enabled) { put(key, it) }
+        }
+        @Composable fun Range(title: String, key: String, low: Int, high: Int, default: Int,
+                              step: Int = 1, suffix: String = "") {
+            SettingSlider(title, int(key, default), low, high, step, suffix) { put(key, it) }
+        }
+
+        Surface(color = Ink, modifier = Modifier.fillMaxSize()) {
+            BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
+                val previewHeight = (maxHeight * .36f).coerceIn(120.dp, 320.dp)
+                Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+                    Row(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("D O T", fontFamily = FontFamily.Monospace,
+                                fontSize = 27.sp, fontWeight = FontWeight.Bold, color = White)
+                            Text("LIVE WALLPAPER STUDIO", fontFamily = FontFamily.Monospace,
+                                fontSize = 10.sp, color = Muted, letterSpacing = 1.sp)
+                        }
+                        Button(onClick = { applyWallpaper() }, shape = RoundedCornerShape(50)) {
+                            Text("Apply", fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                    Card(shape = RoundedCornerShape(24.dp),
+                        colors = CardDefaults.cardColors(containerColor = Panel),
+                        border = BorderStroke(1.dp, Line)) {
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(7.dp).background(Cyan, RoundedCornerShape(50)))
+                            Spacer(Modifier.width(7.dp))
+                            Text("LIVE PREVIEW", fontFamily = FontFamily.Monospace,
+                                color = Cyan, fontSize = 11.sp)
+                            Spacer(Modifier.weight(1f))
+                            Text(if (bool("dashboard", false)) "02 / SECONDARY" else "01 / PRIMARY",
+                                color = Muted, fontFamily = FontFamily.Monospace, fontSize = 10.sp)
+                        }
+                        AndroidView(factory = { ctx ->
+                            WallpaperPreviewView(ctx).also { preview[0] = it }
+                        }, modifier = Modifier.fillMaxWidth().height(previewHeight))
+                        Row(Modifier.fillMaxWidth().padding(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            SmallAction("Expand", Modifier.weight(1f)) { expanded = true }
+                            SmallAction("Replay", Modifier.weight(1f)) { preview[0]?.replayInitialization() }
+                            SmallAction("Test alert", Modifier.weight(1f)) { preview[0]?.testNotification() }
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth().padding(vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Text("Saved automatically", color = Muted, fontSize = 11.sp)
+                        Spacer(Modifier.weight(1f))
+                        Text("v$version", color = Muted, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+                    }
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        tabs.forEach { label ->
+                            FilterChip(selected = tab == label, onClick = { tab = label },
+                                label = { Text(label) }, shape = RoundedCornerShape(50),
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = Red, selectedLabelColor = Ink,
+                                    labelColor = Muted))
+                        }
+                    }
+                    key(tab) {
+                        Column(Modifier.weight(1f).fillMaxWidth()
+                            .verticalScroll(rememberScrollState()).padding(top = 12.dp, bottom = 18.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            when (tab) {
+                                "Layout" -> {
+                                    Group("01 / Composition", "Arrange the dashboard on your screen.") {
+                                        Text("Dashboard", color = White, fontSize = 14.sp)
+                                        Segments(listOf("Primary", "Secondary"),
+                                            if (bool("dashboard", false)) "Secondary" else "Primary") {
+                                            put("dashboard", it == "Secondary")
+                                        }
+                                        Range("Dashboard scale", "rail_scale", 55, 100, 90, 5, "%")
+                                        Range("Horizontal offset", "rail_x", -10, 260, 0, 5)
+                                        Range("Vertical offset", "rail_y", -20, 100, 0, 5)
+                                    }
+                                    Group("02 / Clock & type") {
+                                        Range("Clock size", "clock_size", 60, 110, 100, 5, "%")
+                                        Range("Text size", "font_size", 75, 125, 100, 5, "%")
+                                        Toggle("Dot-matrix lettering", "pixel_font")
+                                        Toggle("Hollow inactive pixels", "clock_outlines")
+                                        Toggle("Round clock pixels", "round_clock", false)
+                                        Toggle("Round progress dots", "round_dots")
+                                    }
+                                }
+                                "Style" -> {
+                                    Group("01 / Palette", "Tap a swatch to customize its color.") {
+                                        palette.forEach { item ->
+                                            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                                                .clickable { sheet = item.key }.padding(vertical = 10.dp),
+                                                verticalAlignment = Alignment.CenterVertically) {
+                                                Box(Modifier.size(36.dp).background(Color(int(item.key, item.default)),
+                                                    RoundedCornerShape(10.dp)).border(1.dp, Line, RoundedCornerShape(10.dp)))
+                                                Spacer(Modifier.width(12.dp))
+                                                Column(Modifier.weight(1f)) {
+                                                    Text(item.title, color = White, fontSize = 14.sp)
+                                                    Text(hex(int(item.key, item.default)), color = Muted,
+                                                        fontFamily = FontFamily.Monospace, fontSize = 12.sp)
+                                                }
+                                                Text("Edit", color = Cyan, fontSize = 13.sp)
+                                            }
+                                        }
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            SmallAction("Original", Modifier.weight(1f)) {
+                                                palette.forEach { put(it.key, it.default) }
+                                            }
+                                            SmallAction("Monochrome", Modifier.weight(1f)) {
+                                                palette.forEach { put(it.key, 0xFFE7E7E7.toInt()) }
+                                            }
+                                        }
+                                    }
+                                    Group("02 / Icon treatment") {
+                                        Segments(listOf("Dotted", "Solid"), str("icon_style", "Dotted")) {
+                                            put("icon_style", it)
+                                        }
+                                    }
+                                }
+                                "Modules" -> {
+                                    Group("01 / Dashboard modules", "Choose what appears on the wallpaper.") {
+                                        listOf("clock" to "Clock", "alarm" to "Next alarm",
+                                            "battery" to "Battery", "system" to "Sound & screen",
+                                            "connection" to "Connection", "weather" to "Weather & sunset",
+                                            "steps" to "Steps", "date" to "Calendar date",
+                                            "music" to "Music metadata", "footer" to "Uptime & device"
+                                        ).forEach { (key, title) -> Toggle(title, "show_$key") }
+                                    }
+                                    Group("02 / Data sources") {
+                                        var city by remember { mutableStateOf(str("city", "")) }
+                                        OutlinedTextField(city, { city = it }, label = { Text("Weather city") },
+                                            singleLine = true, modifier = Modifier.fillMaxWidth())
+                                        SmallAction("Save weather location") {
+                                            put("city", city.trim())
+                                            Toast.makeText(this@MainActivity, "Location saved", Toast.LENGTH_SHORT).show()
+                                        }
+                                        Range("Daily step goal", "step_goal", 1000, 30000, 10000, 500)
+                                        SmallAction("Enable step counter") {
+                                            if (Build.VERSION.SDK_INT >= 29)
+                                                requestPermissions(arrayOf(Manifest.permission.ACTIVITY_RECOGNITION), 42)
+                                            else Toast.makeText(this@MainActivity, "Sensor required", Toast.LENGTH_SHORT).show()
+                                        }
+                                    }
+                                }
+                                "Apps" -> {
+                                    Group("01 / App showcase", "Up to five apps, in your preferred order.") {
+                                        Toggle("Show app symbols", "show_apps")
+                                        selected.forEachIndexed { index, pkg ->
+                                            Row(verticalAlignment = Alignment.CenterVertically,
+                                                modifier = Modifier.fillMaxWidth()) {
+                                                Text((index + 1).toString().padStart(2, '0'),
+                                                    fontFamily = FontFamily.Monospace, color = Cyan)
+                                                Spacer(Modifier.width(10.dp))
+                                                Text(appName(pkg), Modifier.weight(1f), maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis)
+                                                TextButton(enabled = index > 0, onClick = {
+                                                    val next = selected.toMutableList()
+                                                    next.add(index - 1, next.removeAt(index))
+                                                    put("showcase", next.joinToString(","))
+                                                }) { Text("↑") }
+                                                TextButton(enabled = index < selected.lastIndex, onClick = {
+                                                    val next = selected.toMutableList()
+                                                    next.add(index + 1, next.removeAt(index))
+                                                    put("showcase", next.joinToString(","))
+                                                }) { Text("↓") }
+                                            }
+                                        }
+                                        SmallAction("Choose apps  •  ${selected.size}/5") { sheet = "apps" }
+                                        Segments(listOf("Dotted", "Solid"), str("icon_style", "Dotted")) {
+                                            put("icon_style", it)
+                                        }
+                                        Range("Icon size", "icon_size", 18, 42, 31)
+                                        Range("Row position", "showcase_y", 550, 780, 762, 2)
+                                        Range("Row width", "showcase_width", 180, 400, 390, 10)
+                                    }
+                                    Group("02 / Notification display") {
+                                        Toggle("Notification dots", "show_dots")
+                                        Toggle("Notification counts", "show_counts")
+                                        Toggle("Colored count bars", "count_bar")
+                                        Toggle("Use app names as captions", "app_names", false)
+                                        Text("Counts represent active Android notifications, not verified unread messages.",
+                                            color = Muted, fontSize = 12.sp)
+                                        SmallAction("Enable music & notification access") {
+                                            startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                                        }
+                                    }
+                                }
+                                "Effects" -> {
+                                    Group("01 / Initialization") {
+                                        Toggle("Unlock & layout animation", "boot_animation")
+                                        Range("Duration", "boot_ms", 400, 6000, 2400, 200, " ms")
+                                        SmallAction("Replay unlock in preview") { preview[0]?.replayInitialization() }
+                                    }
+                                    Group("02 / Notification motion") {
+                                        Toggle("Notification animation", "notification_animation")
+                                        Segments(listOf("Sweep", "Pulse", "Bar"), str("notification_style", "Sweep")) {
+                                            put("notification_style", it)
+                                        }
+                                        Range("Duration", "notification_ms", 400, 6000, 2400, 200, " ms")
+                                        SmallAction("Test alert in preview") { preview[0]?.testNotification() }
+                                    }
+                                }
+                                "Interaction" -> {
+                                    Group("01 / Wallpaper interaction", "Choose how DOT responds to taps.") {
+                                        val interactive = bool("interactive", false)
+                                        Segments(listOf("Display only", "Interactive"),
+                                            if (interactive) "Interactive" else "Display only") {
+                                            put("interactive", it == "Interactive")
+                                        }
+                                        Toggle("Tap clock to switch layouts", "tap_clock", enabled = interactive)
+                                        Toggle("Tap icons to launch apps", "tap_apps", enabled = interactive)
+                                        Text("Home-screen taps depend on launcher support. Preview never launches apps. Recent Apps and lock-screen guards remain enabled.",
+                                            color = Muted, fontSize = 12.sp)
+                                    }
+                                    Group("02 / Appearance reset") {
+                                        SmallAction("Reset appearance defaults") { reset = true }
+                                        Text("Keeps your selected apps and weather city.", color = Muted, fontSize = 12.sp)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (expanded) {
+            val full = remember { arrayOfNulls<WallpaperPreviewView>(1) }
+            Dialog(onDismissRequest = { expanded = false },
+                properties = DialogProperties(usePlatformDefaultWidth = false)) {
+                Surface(color = Ink, shape = RoundedCornerShape(24.dp),
+                    modifier = Modifier.fillMaxWidth(.94f).fillMaxHeight(.94f)) {
+                    Column(Modifier.padding(12.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("WALLPAPER PREVIEW", Modifier.weight(1f), color = Cyan,
+                                fontFamily = FontFamily.Monospace, fontSize = 12.sp)
+                            TextButton(onClick = { expanded = false }) { Text("Close") }
+                        }
+                        AndroidView(factory = { ctx -> WallpaperPreviewView(ctx).also { full[0] = it } },
+                            modifier = Modifier.weight(1f).fillMaxWidth())
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            SmallAction("Replay", Modifier.weight(1f)) { full[0]?.replayInitialization() }
+                            SmallAction("Test alert", Modifier.weight(1f)) { full[0]?.testNotification() }
+                        }
+                    }
+                }
+            }
+        }
+        if (sheet.isNotEmpty()) {
+            ModalBottomSheet(onDismissRequest = { sheet = "" }, containerColor = Panel) {
+                if (sheet == "apps") {
+                    val all = remember { installedApps() }
+                    var search by remember { mutableStateOf("") }
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 20.dp)) {
+                        Text("Choose apps", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                        Text("${selected.size} of 5 selected • changes save instantly", color = Muted, fontSize = 12.sp)
+                        Spacer(Modifier.height(10.dp))
+                        OutlinedTextField(search, { search = it }, singleLine = true,
+                            label = { Text("Search installed apps") }, modifier = Modifier.fillMaxWidth())
+                        Column(Modifier.heightIn(max = 340.dp).verticalScroll(rememberScrollState())) {
+                            all.filter { it.name.contains(search, ignoreCase = true) }.forEach { app ->
+                                val checked = app.pkg in selected
+                                Row(Modifier.fillMaxWidth().clickable(enabled = checked || selected.size < 5) {
+                                    val next = if (checked) selected - app.pkg else selected + app.pkg
+                                    put("showcase", next.joinToString(","))
+                                }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Text(app.name, Modifier.weight(1f))
+                                    Checkbox(checked, onCheckedChange = null, enabled = checked || selected.size < 5)
+                                }
+                            }
+                        }
+                        Button(onClick = { sheet = "" }, modifier = Modifier.fillMaxWidth()) { Text("Done") }
+                    }
+                } else {
+                    val item = palette.firstOrNull { it.key == sheet }
+                    if (item != null) ColorPicker(item, int(item.key, item.default),
+                        onColor = { put(item.key, it) }, onClose = { sheet = "" })
+                }
+            }
+        }
+        if (reset) {
+            AlertDialog(onDismissRequest = { reset = false }, title = { Text("Reset appearance?") },
+                text = { Text("Your selected apps and weather city will be kept.") },
+                confirmButton = { TextButton(onClick = {
+                    resetAppearance()
+                    values = prefs.all.toMap()
+                    reset = false
+                }) { Text("Reset") } },
+                dismissButton = { TextButton(onClick = { reset = false }) { Text("Cancel") } })
+        }
+    }
+}
+
+private fun hex(value: Int) = String.format("#%06X", value and 0xFFFFFF)
+
+@Composable
+private fun Group(title: String, description: String = "", content: @Composable ColumnScope.() -> Unit) {
+    Card(shape = RoundedCornerShape(20.dp), border = BorderStroke(1.dp, Line),
+        colors = CardDefaults.cardColors(containerColor = Panel)) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            Text(title.uppercase(), color = Cyan, fontFamily = FontFamily.Monospace,
+                fontSize = 12.sp, fontWeight = FontWeight.Medium)
+            if (description.isNotEmpty()) Text(description, color = Muted, fontSize = 12.sp)
+            content()
+        }
+    }
+}
+
+@Composable
+private fun SmallAction(title: String, modifier: Modifier = Modifier.fillMaxWidth(), onClick: () -> Unit) {
+    FilledTonalButton(onClick = onClick, modifier = modifier.heightIn(min = 44.dp),
+        shape = RoundedCornerShape(12.dp),
+        colors = ButtonDefaults.filledTonalButtonColors(containerColor = Color(0xFF292B2F), contentColor = White),
+        contentPadding = PaddingValues(horizontal = 9.dp, vertical = 8.dp)) {
+        Text(title, fontSize = 12.sp, maxLines = 2)
+    }
+}
+
+@Composable
+private fun Segments(options: List<String>, selected: String, onSelect: (String) -> Unit) {
+    Row(Modifier.fillMaxWidth().background(Ink, RoundedCornerShape(14.dp)).padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        options.forEach { option ->
+            val active = selected == option
+            Surface(onClick = { onSelect(option) }, modifier = Modifier.weight(1f),
+                shape = RoundedCornerShape(10.dp), color = if (active) Red else Ink,
+                contentColor = if (active) Ink else Muted) {
+                Box(Modifier.heightIn(min = 44.dp).padding(horizontal = 4.dp),
+                    contentAlignment = Alignment.Center) {
+                    Text(option, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingToggle(title: String, checked: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, Modifier.weight(1f), color = if (enabled) White else Muted, fontSize = 14.sp)
+        Switch(checked, onChange, enabled = enabled,
+            colors = SwitchDefaults.colors(checkedTrackColor = Red, checkedThumbColor = Ink))
+    }
+}
+
+@Composable
+private fun SettingSlider(title: String, value: Int, low: Int, high: Int,
+                          step: Int = 1, suffix: String = "", onChange: (Int) -> Unit) {
+    Column {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(title, Modifier.weight(1f), fontSize = 14.sp)
+            Text("$value$suffix", color = Cyan, fontFamily = FontFamily.Monospace, fontSize = 13.sp)
+        }
+        Slider(value = value.coerceIn(low, high).toFloat(),
+            onValueChange = { onChange((low + ((it - low) / step).roundToInt() * step).coerceIn(low, high)) },
+            valueRange = low.toFloat()..high.toFloat())
+    }
+}
+
+@Composable
+private fun ColorPicker(item: ColorChoice, value: Int, onColor: (Int) -> Unit, onClose: () -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(item.title, fontWeight = FontWeight.Bold, fontSize = 22.sp)
+        Box(Modifier.fillMaxWidth().height(56.dp).background(Color(value), RoundedCornerShape(14.dp)))
+        Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+            listOf(0xFFEBEBEB, 0xFFBE3E43, 0xFF5AAEC2, 0xFF8DAA78, 0xFFD4A96A, 0xFFB6A4D9).forEach { swatch ->
+                Box(Modifier.weight(1f).height(38.dp).clip(RoundedCornerShape(10.dp))
+                    .background(Color(swatch.toInt())).clickable { onColor(swatch.toInt()) })
+            }
+        }
+        val r = android.graphics.Color.red(value)
+        val g = android.graphics.Color.green(value)
+        val b = android.graphics.Color.blue(value)
+        SettingSlider("Red", r, 0, 255) { onColor(android.graphics.Color.rgb(it, g, b)) }
+        SettingSlider("Green", g, 0, 255) { onColor(android.graphics.Color.rgb(r, it, b)) }
+        SettingSlider("Blue", b, 0, 255) { onColor(android.graphics.Color.rgb(r, g, it)) }
+        var input by remember(value) { mutableStateOf(hex(value)) }
+        OutlinedTextField(input, { input = it }, label = { Text("Hex color") }, singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+            trailingIcon = { TextButton(onClick = {
+                if (input.matches(Regex("#[0-9a-fA-F]{6}"))) onColor(android.graphics.Color.parseColor(input))
+            }) { Text("Set") } })
+        Button(onClick = onClose, modifier = Modifier.fillMaxWidth()) { Text("Done") }
     }
 }
