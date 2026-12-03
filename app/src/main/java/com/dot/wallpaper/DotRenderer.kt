@@ -1,7 +1,11 @@
 package com.dot.wallpaper
 
 import android.content.Context
-import android.content.Context.*
+import android.content.Context.BATTERY_SERVICE
+import android.content.Context.AUDIO_SERVICE
+import android.content.Context.CONNECTIVITY_SERVICE
+import android.content.Context.MEDIA_SESSION_SERVICE
+import android.content.Context.ALARM_SERVICE
 import android.content.ComponentName
 import android.graphics.*
 import android.os.*
@@ -264,7 +268,8 @@ class DotRenderer(private val context: Context, private val data: DashboardData,
             if (shown("weather")) text(c, "WEATHER " + data.weather(), 20f, 565f, 11f, cyan)
         }
 
-        val steps = if (preview) data.cachedSteps() else data.steps()
+        data.startSteps()
+        val steps = data.steps()
         section(c, 1300f, 575f, 682f) {
             if (shown("weather")) text(c, "SUNSET " + data.sunset(), 20f, 588f, 11f, cyan)
             if (shown("steps")) {
