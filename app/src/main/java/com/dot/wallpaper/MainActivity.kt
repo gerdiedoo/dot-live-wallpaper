@@ -119,18 +119,68 @@ class MainActivity : Activity() {
             setPadding(dp(20), dp(18), dp(20), dp(28))
         }
         heading("DOT / CONFIGURATION")
+        val version = packageManager.getPackageInfo(packageName, 0).versionName
+        note("Installed version: $version")
         note("Customize the wallpaper below. Touch actions are optional and disabled by default.")
         button("Set live wallpaper") {
             startActivity(Intent(WallpaperManager.ACTION_CHANGE_LIVE_WALLPAPER)
                 .putExtra(WallpaperManager.EXTRA_LIVE_WALLPAPER_COMPONENT,
                     ComponentName(this, DotWallpaper::class.java)))
         }
+        heading("WALLPAPER INTERACTION")
+        val mode = TextView(this).apply {
+            textSize = 16f
+            setPadding(0, dp(8), 0, dp(8))
+        }
+        layout.addView(mode)
+        val options = RadioGroup(this).apply {
+            orientation = RadioGroup.VERTICAL
+        }
+        val disabled = RadioButton(this).apply {
+            id = android.view.View.generateViewId()
+            text = "OFF — Display only"
+        }
+        val enabled = RadioButton(this).apply {
+            id = android.view.View.generateViewId()
+            text = "ON — Interactive wallpaper"
+        }
+        options.addView(disabled)
+        options.addView(enabled)
+        layout.addView(options)
+        val clock = Switch(this).apply {
+            text = "Tap clock to switch layouts"
+            isChecked = prefs.getBoolean("tap_clock", true)
+            setOnCheckedChangeListener { _, checked ->
+                prefs.edit().putBoolean("tap_clock", checked).apply()
+            }
+        }
+        val apps = Switch(this).apply {
+            text = "Tap showcased icons to launch apps"
+            isChecked = prefs.getBoolean("tap_apps", true)
+            setOnCheckedChangeListener { _, checked ->
+                prefs.edit().putBoolean("tap_apps", checked).apply()
+            }
+        }
+        layout.addView(clock)
+        layout.addView(apps)
+        fun updateInteraction(active: Boolean) {
+            mode.text = if (active) "Interaction: ENABLED" else "Interaction: DISABLED"
+            clock.isEnabled = active
+            apps.isEnabled = active
+        }
+        val active = prefs.getBoolean("interactive", false)
+        options.check(if (active) enabled.id else disabled.id)
+        updateInteraction(active)
+        options.setOnCheckedChangeListener { _, checkedId ->
+            val interactive = checkedId == enabled.id
+            prefs.edit().putBoolean("interactive", interactive).apply()
+            updateInteraction(interactive)
+        }
+        note("Applies immediately to the home-screen wallpaper. Android and your launcher must allow wallpaper touch events and app launches.")
+        choice("App icon style", "icon_style", arrayOf("Dotted", "Solid"), "Dotted")
+
         heading("01 / LAYOUT")
         toggle("Secondary dashboard", "dashboard", false)
-        toggle("Enable wallpaper interaction", "interactive", false)
-        toggle("Tap clock to switch layouts", "tap_clock")
-        toggle("Tap showcased icons to open apps", "tap_apps")
-        note("Touch actions only run when interaction is enabled and the phone is unlocked. Music and other metrics remain display-only.")
         slider("Dashboard scale", "rail_scale", 55, 100, 90, 5, "%")
         slider("Dashboard horizontal offset", "rail_x", -10, 260, 0, 5)
         slider("Dashboard vertical offset", "rail_y", -20, 100, 0, 5)
@@ -172,7 +222,6 @@ class MainActivity : Activity() {
 
         heading("04 / APP SHOWCASE")
         toggle("Show app symbols", "show_apps")
-        choice("App icon style", "icon_style", arrayOf("Dotted", "Solid"), "Dotted")
         button("Choose showcased apps (up to five)") { chooseApps() }
         button("Reorder showcased apps") { reorderApps() }
         slider("Row vertical position", "showcase_y", 550, 780, 762, 2)
