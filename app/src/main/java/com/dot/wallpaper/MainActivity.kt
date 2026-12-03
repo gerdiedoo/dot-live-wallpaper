@@ -17,6 +17,9 @@ import android.widget.*
 class MainActivity : Activity() {
     private val prefs by lazy { getSharedPreferences("dot", 0) }
     private lateinit var layout: LinearLayout
+    private lateinit var preview: WallpaperPreviewView
+    private lateinit var settingsScroll: ScrollView
+    private val sectionViews = linkedMapOf<String, TextView>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -26,13 +29,15 @@ class MainActivity : Activity() {
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
 
     private fun heading(value: String) {
-        layout.addView(TextView(this).apply {
+        val header = TextView(this).apply {
             text = value
             textSize = 17f
             typeface = Typeface.MONOSPACE
             setTextColor(Color.rgb(90, 174, 194))
             setPadding(0, dp(20), 0, dp(8))
-        })
+        }
+        layout.addView(header)
+        sectionViews[value] = header
     }
 
     private fun note(value: String) {
@@ -79,21 +84,25 @@ class MainActivity : Activity() {
     }
 
     private fun choice(title: String, key: String, options: Array<String>, default: String) {
-        button("$title: " + prefs.getString(key, default)) {
+        val control = Button(this).apply { text = "$title: " + prefs.getString(key, default) }
+        layout.addView(control)
+        control.setOnClickListener {
             val index = options.indexOf(prefs.getString(key, default))
             AlertDialog.Builder(this).setTitle(title)
                 .setSingleChoiceItems(options, index) { dialog, position ->
                     prefs.edit().putString(key, options[position]).apply()
                     dialog.dismiss()
-                    renderSettings()
+                    control.text = "$title: " + options[position]
                 }.setNegativeButton("Cancel", null).show()
         }
     }
 
     private fun color(title: String, key: String, default: Int) {
         val value = String.format("#%06X", prefs.getInt(key, default) and 0xFFFFFF)
-        button("$title: $value") {
-            val input = EditText(this).apply { setSingleLine(true); setText(value) }
+        val control = Button(this).apply { text = "$title: $value" }
+        layout.addView(control)
+        control.setOnClickListener {
+            val input = EditText(this).apply { setSingleLine(true); setText(String.format("#%06X", prefs.getInt(key, default) and 0xFFFFFF)) }
             val dialog = AlertDialog.Builder(this).setTitle(title)
                 .setMessage("Enter a color as #RRGGBB.")
                 .setView(input).setPositiveButton("Save", null)
@@ -105,7 +114,7 @@ class MainActivity : Activity() {
                     else {
                         prefs.edit().putInt(key, Color.parseColor(raw)).apply()
                         dialog.dismiss()
-                        renderSettings()
+                        control.text = "$title: " + raw.uppercase()
                     }
                 }
             }
@@ -114,14 +123,13 @@ class MainActivity : Activity() {
     }
 
     private fun renderSettings() {
+        val oldScroll = if (::settingsScroll.isInitialized) settingsScroll.scrollY else 0
+        sectionViews.clear()
         layout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(18), dp(20), dp(28))
         }
-        heading("DOT / CONFIGURATION")
-        val version = packageManager.getPackageInfo(packageName, 0).versionName
-        note("Installed version: $version")
-        note("Customize the wallpaper below. Touch actions are optional and disabled by default.")
+        note("Customize below and see the result in the live preview above. Changes save automatically.")
         button("Set live wallpaper") {
             startActivity(Intent(WallpaperManager.ACTION_CHANGE_LIVE_WALLPAPER)
                 .putExtra(WallpaperManager.EXTRA_LIVE_WALLPAPER_COMPONENT,
@@ -243,9 +251,9 @@ class MainActivity : Activity() {
         choice("Notification effect", "notification_style", arrayOf("Sweep", "Pulse", "Bar"), "Sweep")
         slider("Notification duration", "notification_ms", 400, 6000, 2400, 200, " ms")
         button("Test notification animation") {
-            prefs.edit().putLong("test_animation", SystemClock.elapsedRealtime()).apply()
-            Toast.makeText(this, "Return to home screen to see the test", Toast.LENGTH_LONG).show()
+            preview.testNotification()
         }
+        button("Replay unlock animation") { preview.replayInitialization() }
         button("Reset appearance defaults") {
             AlertDialog.Builder(this).setTitle("Reset appearance?")
                 .setMessage("Keeps the city and selected apps.")
@@ -263,7 +271,88 @@ class MainActivity : Activity() {
                     renderSettings()
                 }.setNegativeButton("Cancel", null).show()
         }
-        setContentView(ScrollView(this).apply { addView(layout) })
+        settingsScroll = ScrollView(this).apply {
+            isFillViewport = true
+            addView(layout)
+        }
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.rgb(17, 17, 17))
+        }
+        val title = TextView(this).apply {
+            val version = packageManager.getPackageInfo(packageName, 0).versionName
+            text = "DOT / LIVE EDITOR    v$version"
+            textSize = 16f
+            typeface = Typeface.MONOSPACE
+            setTextColor(Color.WHITE)
+            setPadding(dp(16), dp(12), dp(16), dp(8))
+        }
+        root.addView(title)
+        preview = WallpaperPreviewView(this)
+        val height = (resources.displayMetrics.heightPixels * .34f).toInt()
+            .coerceIn(dp(150), dp(310))
+        root.addView(preview, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, height
+        ))
+        val actions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+        fun quickAction(label: String, action: () -> Unit) {
+            actions.addView(Button(this).apply {
+                text = label
+                textSize = 11f
+                isAllCaps = false
+                setOnClickListener { action() }
+            }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        }
+        quickAction("Expand") { openFullPreview() }
+        quickAction("Replay unlock") { preview.replayInitialization() }
+        quickAction("Test alert") { preview.testNotification() }
+        root.addView(actions)
+        val navigation = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        sectionViews.forEach { (name, header) ->
+            navigation.addView(Button(this).apply {
+                text = name.substringAfter(" / ").lowercase().replaceFirstChar { it.uppercase() }
+                textSize = 11f
+                isAllCaps = false
+                setOnClickListener { settingsScroll.smoothScrollTo(0, header.top) }
+            })
+        }
+        root.addView(HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(navigation)
+        })
+        root.addView(settingsScroll, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
+        ))
+        setContentView(root)
+        settingsScroll.post { settingsScroll.scrollTo(0, oldScroll) }
+    }
+
+    private fun openFullPreview() {
+        val full = WallpaperPreviewView(this)
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(full, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
+            ))
+            val buttons = LinearLayout(this@MainActivity)
+            listOf("Replay unlock" to { full.replayInitialization() },
+                "Test alert" to { full.testNotification() }).forEach { (label, action) ->
+                buttons.addView(Button(this@MainActivity).apply {
+                    text = label
+                    setOnClickListener { action() }
+                }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            }
+            addView(buttons)
+        }
+        val dialog = AlertDialog.Builder(this).setTitle("Wallpaper preview")
+            .setView(content).setPositiveButton("Close", null).create()
+        dialog.show()
+        dialog.window?.setLayout(
+            android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+            (resources.displayMetrics.heightPixels * .92f).toInt()
+        )
     }
 
     private fun selection() = prefs.getString("showcase", "").orEmpty().split(",")
