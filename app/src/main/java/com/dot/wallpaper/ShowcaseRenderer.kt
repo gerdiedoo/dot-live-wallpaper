@@ -8,11 +8,12 @@ import android.os.SystemClock
 import java.util.Locale
 import kotlin.math.sin
 
-/** Passive notification row. No touch targets or notification contents. */
+/** Configurable notification row. Never reads notification contents. */
 class ShowcaseRenderer(private val context: Context) {
     private val prefs = context.getSharedPreferences("dot", 0)
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val icons = mutableMapOf<String, Bitmap>()
+    private val dottedIcons = mutableMapOf<String, Bitmap>()
     private val seen = mutableMapOf<String, Long>()
     private val started = mutableMapOf<String, Long>()
     private var testToken = prefs.getLong("test_animation", 0)
@@ -158,6 +159,58 @@ class ShowcaseRenderer(private val context: Context) {
         c.restore()
     }
 
+    // Preserve the original 16 x 16 dotted launcher icon style.
+    private fun dottedSymbol(c: Canvas, pkg: String, x: Float, y: Float, size: Float, color: Int) {
+        val bitmap = dottedIcons[pkg] ?: try {
+            val drawable = context.packageManager.getApplicationIcon(pkg)
+            Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888).also {
+                drawable.setBounds(0, 0, 16, 16)
+                drawable.draw(Canvas(it))
+                dottedIcons[pkg] = it
+            }
+        } catch (_: Exception) { null }
+        if (bitmap == null) {
+            symbol(c, pkg, x, y, size, color)
+            return
+        }
+        val pitch = size / 16f
+        paint.style = Paint.Style.FILL
+        for (row in 0 until 16) {
+            for (col in 0 until 16) {
+                val pixel = bitmap.getPixel(col, row)
+                val light = (Color.red(pixel) + Color.green(pixel) + Color.blue(pixel)) / 3
+                if (Color.alpha(pixel) < 96 || light < 45) continue
+                paint.color = Color.rgb(
+                    Color.red(color) * light / 255,
+                    Color.green(color) * light / 255,
+                    Color.blue(color) * light / 255
+                )
+                val left = x - size / 2 + col * pitch
+                val top = y - size / 2 + row * pitch
+                c.drawRect(left, top, left + pitch * .76f, top + pitch * .76f, paint)
+            }
+        }
+    }
+
+    private fun drawIcon(c: Canvas, pkg: String, x: Float, y: Float, size: Float, color: Int) {
+        if (prefs.getString("icon_style", "Dotted") == "Dotted") {
+            dottedSymbol(c, pkg, x, y, size, color)
+        } else symbol(c, pkg, x, y, size, color)
+    }
+
+    // Hit testing uses the same coordinates as the visible row.
+    fun packageAt(x: Float, y: Float): String? {
+        if (!prefs.getBoolean("show_apps", true)) return null
+        val items = packages()
+        if (items.isEmpty()) return null
+        val width = prefs.getInt("showcase_width", 390).coerceIn(180, 400).toFloat()
+        val top = prefs.getInt("showcase_y", 762).coerceIn(550, 800).toFloat()
+        val left = (420f - width) / 2
+        if (x < left || x >= left + width || y !in top..(top + 76f)) return null
+        val slot = width / items.size
+        return items.getOrNull(((x - left) / slot).toInt())
+    }
+
     private fun handset(c: Canvas, color: Int, x: Float, y: Float, size: Float) {
         c.save(); c.translate(x, y); c.scale(size / 20, size / 20)
         paint.color = color
@@ -197,7 +250,7 @@ class ShowcaseRenderer(private val context: Context) {
                 paint.color = white
                 c.drawCircle(x, top + 5f, 4f + pulse * 2, paint)
             }
-            symbol(c, pkg, x, y, size.coerceAtMost(slot * .65f), white)
+            drawIcon(c, pkg, x, y, size.coerceAtMost(slot * .65f), white)
             if (active && mode == "Pulse") {
                 paint.color = accent
                 paint.style = Paint.Style.STROKE
@@ -208,7 +261,7 @@ class ShowcaseRenderer(private val context: Context) {
             if (active && mode == "Sweep") {
                 c.save()
                 c.clipRect(x - size, y - size / 2, x + size, y - size / 2 + size * ((progress * 3) % 1))
-                symbol(c, pkg, x, y, size.coerceAtMost(slot * .65f), accent)
+                drawIcon(c, pkg, x, y, size.coerceAtMost(slot * .65f), accent)
                 c.restore()
             }
             if (countVisible) {
