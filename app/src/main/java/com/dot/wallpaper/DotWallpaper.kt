@@ -37,6 +37,11 @@ class DotWallpaper: WallpaperService() {
         private var downY = 0f
         private var downTime = 0L
         private var trackingTap = false
+        private val interactionListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == "interactive" || key == null) {
+                handler.post { syncTouchSetting() }
+            }
+        }
         private val data by lazy {
             DashboardData(this@DotWallpaper)
         }
@@ -86,6 +91,7 @@ class DotWallpaper: WallpaperService() {
         }
         override fun onCreate(holder: SurfaceHolder) {
             super.onCreate(holder)
+            prefs.registerOnSharedPreferenceChangeListener(interactionListener)
             syncTouchSetting()
             dashboard = getSharedPreferences("dot", 0).getBoolean("dashboard", false)
             val filter = IntentFilter().apply {
@@ -118,6 +124,7 @@ class DotWallpaper: WallpaperService() {
             super.onSurfaceDestroyed(holder)
         }
         override fun onDestroy() {
+            prefs.unregisterOnSharedPreferenceChangeListener(interactionListener)
             data.close()
             handler.removeCallbacks(tick)
             if (registered) {
