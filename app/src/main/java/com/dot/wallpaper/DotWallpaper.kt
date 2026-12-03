@@ -20,10 +20,14 @@ class DotWallpaper: WallpaperService() {
     inner class DotEngine: Engine() {
         private val handler = Handler(Looper.getMainLooper())
         private val p = Paint(Paint.ANTI_ALIAS_FLAG)
-        private val red = Color.rgb(190, 62, 67)
-        private val cyan = Color.rgb(90, 174, 194)
-        private val white = Color.rgb(220, 220, 220)
+        private val prefs by lazy { getSharedPreferences("dot", 0) }
+        private val showcase by lazy { ShowcaseRenderer(this@DotWallpaper) }
+        private val red get() = prefs.getInt("accent_color", Color.rgb(190, 62, 67))
+        private val cyan get() = prefs.getInt("secondary_color", Color.rgb(90, 174, 194))
+        private val white get() = prefs.getInt("text_color", Color.rgb(235, 235, 235))
         private val dim = Color.rgb(53, 53, 53)
+        private fun shown(key: String) = prefs.getBoolean("show_$key", true)
+        private fun bootDuration() = prefs.getInt("boot_ms", 2400).coerceIn(400, 6000).toLong()
         private var visible = false
         private var dashboard = false
         private var w = 1
@@ -42,7 +46,8 @@ class DotWallpaper: WallpaperService() {
         private var switchStart = 0L
         private fun phase(delay: Float, duration: Float): Float {
             val t = if (switchStart>0L) (SystemClock.uptimeMillis()-switchStart).toFloat() else bootElapsed().toFloat()
-            val x = ((t-delay)/duration).coerceIn(0f, 1f)
+            if (!prefs.getBoolean("boot_animation", true)) return 1f
+            val x = ((t * 2400f / bootDuration() - delay) / duration).coerceIn(0f, 1f)
             return x*x*(3-2*x)
         }
         private var pendingUnlock = false
@@ -69,7 +74,7 @@ class DotWallpaper: WallpaperService() {
             pendingUnlock = false
             bootStart = SystemClock.uptimeMillis()
         }
-        private fun bootElapsed() = if (bootStart==0L) 2200L else (SystemClock.uptimeMillis()-bootStart).coerceAtLeast(0L)
+        private fun bootElapsed() = if (bootStart==0L) bootDuration() else (SystemClock.uptimeMillis()-bootStart).coerceAtLeast(0L)
         private fun unlocked() = !(getSystemService(KEYGUARD_SERVICE) as KeyguardManager).isKeyguardLocked
         private val tick = Runnable {
             draw()
@@ -124,9 +129,13 @@ class DotWallpaper: WallpaperService() {
             p.color = color
             p.style = Paint.Style.FILL
             p.typeface = codeFont
-            p.textSize = size
+            val scaled = size * prefs.getInt("font_size", 100).coerceIn(75, 125) / 100f
+            p.textSize = scaled
             p.textAlign = if (right) Paint.Align.RIGHT else Paint.Align.LEFT
-            c.drawText(s, x, y, p)
+            if (prefs.getBoolean("pixel_font", true) && DotMatrixFont.supports(s)) {
+                val left = if (right) x - DotMatrixFont.width(s, scaled) else x
+                DotMatrixFont.draw(c, p, s, left, y, scaled)
+            } else c.drawText(s, x, y, p)
         }
 
         private fun dots(
@@ -140,7 +149,8 @@ class DotWallpaper: WallpaperService() {
                 val top = y + (i / columns) * 5f
                 p.style = Paint.Style.FILL
                 p.color = if (i < value.coerceIn(0, 100) * count * progress / 100) color else dim
-                c.drawRect(x, top, x + 3.5f, top + 3.5f, p)
+                if (prefs.getBoolean("round_dots", true)) c.drawCircle(x + 1.7f, top + 1.7f, 1.7f, p)
+                else c.drawRect(x, top, x + 3.5f, top + 3.5f, p)
             }
         }
 
@@ -162,6 +172,9 @@ class DotWallpaper: WallpaperService() {
 
         // Draw the complete grid as outlines, then illuminate the active cells.
         private fun digits(c: Canvas, s: String, y: Float, color: Int) {
+            c.save()
+            val scale = prefs.getInt("clock_size", 100).coerceIn(60, 110) / 100f
+            c.scale(scale, scale, 20f, y)
             val progress = phase(100f + y * 2f, 900f)
             s.forEachIndexed { n, ch ->
                 val g = glyphs[ch.digitToInt()]
@@ -172,21 +185,25 @@ class DotWallpaper: WallpaperService() {
                     p.style = if (filled) Paint.Style.FILL else Paint.Style.STROKE
                     p.strokeWidth = 0.8f
                     p.color = if (filled) color else Color.rgb(88, 88, 98)
-                    c.drawRect(x, top, x + 11f, top + 9f, p)
+                    if (!filled && !prefs.getBoolean("clock_outlines", true)) continue
+                    if (prefs.getBoolean("round_clock", false)) c.drawCircle(x + 5f, top + 4.5f, 4.2f, p)
+                    else c.drawRect(x, top, x + 11f, top + 9f, p)
                 }
             }
             p.style = Paint.Style.FILL
+            c.restore()
         }
 
         private fun fmt(s: String) = SimpleDateFormat(s, Locale.US).format(Date())
         private fun draw() {
             handler.removeCallbacks(tick)
+            showcase.update(visible && unlocked())
             val selectedLayout = getSharedPreferences("dot", 0).getBoolean("dashboard", false)
             if (selectedLayout != dashboard) {
                 dashboard = selectedLayout
                 switchStart = SystemClock.uptimeMillis()
             }
-            if (switchStart>0L && SystemClock.uptimeMillis()-switchStart>=2200L) switchStart = 0L
+            if (switchStart>0L && SystemClock.uptimeMillis()-switchStart>=bootDuration()) switchStart = 0L
             var c: Canvas? = null
             try {
                 c = surfaceHolder.lockCanvas()
@@ -195,7 +212,15 @@ class DotWallpaper: WallpaperService() {
                     c.drawColor(Color.BLACK)
                     c.save()
                     c.scale(w/420f, h/900f)
+                    c.save()
+                    c.translate(prefs.getInt("rail_x", 0).toFloat(), prefs.getInt("rail_y", 0).toFloat())
+                    val railScale = prefs.getInt("rail_scale", 90).coerceIn(55, 100) / 100f
+                    c.scale(railScale, railScale, 20f, 42f)
                     render(c)
+                    c.restore()
+                    section(c, 1800f, 0f, 900f) {
+                        showcase.draw(c, unlocked(), white, red)
+                    }
                     c.restore()
                 }
             }  catch (_: Exception) {
@@ -205,7 +230,7 @@ class DotWallpaper: WallpaperService() {
                 }  catch (_: Exception) {
                 }
             }
-            if (visible) handler.postDelayed(tick, if (pendingUnlock) 100L else if (bootElapsed()<2200L || switchStart>0L || showcaseAnimating()) 16L else 1000L)
+            if (visible) handler.postDelayed(tick, if (pendingUnlock) 100L else if ((prefs.getBoolean("boot_animation", true) && (bootElapsed() < bootDuration() || switchStart > 0L)) || showcase.animating()) 16L else 1000L)
         }
         private fun section(c: Canvas, delay: Float, top: Float, bottom: Float, block:()->Unit) {
             val f = phase(delay, 420f)
@@ -251,11 +276,11 @@ class DotWallpaper: WallpaperService() {
                 text(c, fmt("EEE dd MMM").uppercase(), 20f, 72f, 10f, cyan)
             }
 
-            if (!dashboard) {
+            if (shown("clock") && !dashboard) {
                 digits(c, fmt("HH"), 91f, white)
                 digits(c, fmt("mm"), 157f, white)
                 digits(c, fmt("ss"), 223f, red)
-            } else {
+            } else if (shown("clock")) {
                 section(c, 180f, 85f, 284f) {
                     text(c, fmt("HH:mm:ss"), 20f, 100f, 17f)
                     metric(c, "BRIGHTNESS", "$brightness%", 126f, brightness, red)
@@ -266,44 +291,56 @@ class DotWallpaper: WallpaperService() {
             }
 
             section(c, 600f, 284f, 390f) {
+                if (shown("alarm")) {
                 text(c, "ALARM", 20f, 300f)
                 val alarm = (getSystemService(ALARM_SERVICE) as android.app.AlarmManager).nextAlarmClock
                 val alarmTime = alarm?.let {
                     SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(it.triggerTime))
                 } ?: "NOT SET"
                 text(c, alarmTime, 20f, 314f, 11f, cyan)
-                metric(c, "BATTERY", "$battery%", 337f, battery, cyan, 5)
+                }
+                if (shown("battery")) metric(c, "BATTERY", "$battery%", 337f, battery, cyan, 5)
             }
 
-            section(c, 850f, 390f, 490f) {
-                text(c, "SYSTEM", 20f, 405f)
-                metric(c, "BRIGHTNESS", "$brightness%", 421f, brightness, red)
-                metric(c, "VOLUME", "$volume%", 459f, volume, red)
+            if (shown("system")) section(c, 850f, 390f, 490f) {
+                val alarmVolume = 100 * audio.getStreamVolume(AudioManager.STREAM_ALARM) / audio.getStreamMaxVolume(AudioManager.STREAM_ALARM).coerceAtLeast(1)
+                val ring = 100 * audio.getStreamVolume(AudioManager.STREAM_RING) / audio.getStreamMaxVolume(AudioManager.STREAM_RING).coerceAtLeast(1)
+                val mode = when (audio.ringerMode) { AudioManager.RINGER_MODE_SILENT -> "SILENT"; AudioManager.RINGER_MODE_VIBRATE -> "VIBRATE"; else -> "NORMAL" }
+                text(c, "MODE $mode", 20f, 402f)
+                text(c, "RING $ring", 20f, 414f, 11f, cyan); dots(c, 418f, ring, white)
+                text(c, "ALARM $alarmVolume", 20f, 434f, 11f, red); dots(c, 438f, alarmVolume, white)
+                text(c, "MEDIA $volume", 20f, 454f, 11f, red); dots(c, 458f, volume, white)
+                text(c, "SCREEN $brightness", 20f, 474f, 11f, cyan); dots(c, 478f, brightness, white)
             }
 
             data.refresh()
             section(c, 1050f, 490f, 575f) {
+                if (shown("connection")) {
                 text(c, "CONNECTION", 20f, 505f)
                 text(c, if (wifi) "WIFI / ONLINE" else "WIFI / OFF", 20f, 520f, 10f, cyan)
                 text(c, if (cellular) "CELL / ONLINE" else "CELL / OFF", 20f, 535f, 10f, red)
                 dots(c, 543f, if (wifi || cellular) 100 else 0, white)
-                text(c, "WEATHER " + data.weather(), 20f, 565f, 11f, cyan)
+                }
+                if (shown("weather")) text(c, "WEATHER " + data.weather(), 20f, 565f, 11f, cyan)
             }
 
             data.startSteps()
             val steps = data.steps()
             section(c, 1300f, 575f, 682f) {
-                text(c, "SUNSET " + data.sunset(), 20f, 588f, 11f, cyan)
+                if (shown("weather")) text(c, "SUNSET " + data.sunset(), 20f, 588f, 11f, cyan)
+                if (shown("steps")) {
                 text(c, "STEPS", 20f, 610f)
-                text(c, steps?.let { "$it / 10000" } ?: "NO SENSOR / ACCESS", 20f, 624f, 10f, cyan)
-                dots(c, 631f, ((steps ?: 0L) / 100).coerceIn(0, 100).toInt(), white, 3)
-                text(c, fmt("dd/MM/yyyy"), 20f, 670f, 11f, red)
+                val goal = prefs.getInt("step_goal", 10000).coerceAtLeast(1000)
+                text(c, steps?.let { "$it / $goal" } ?: "NO SENSOR / ACCESS", 20f, 624f, 10f, cyan)
+                dots(c, 631f, ((steps ?: 0L) * 100 / goal).coerceIn(0, 100).toInt(), white, 3)
+                }
+                if (shown("date")) text(c, fmt("dd/MM/yyyy"), 20f, 670f, 11f, red)
             }
 
             val controller = media()
             val metadata = controller?.metadata
             val playing = controller?.playbackState?.state == PlaybackState.STATE_PLAYING
-            section(c, 1550f, 685f, 780f) {
+            if (shown("music")) section(c, 1550f, 685f, 780f) {
                 text(c, if (playing) "MUSIC / PLAYING" else "MUSIC / IDLE", 20f, 703f, 10f, red)
                 val title = metadata?.getString(MediaMetadata.METADATA_KEY_TITLE) ?: "NO ACTIVE TRACK"
                 val artist = metadata?.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: ""
@@ -311,80 +348,12 @@ class DotWallpaper: WallpaperService() {
                 musicLine(c, artist, 734f, 10f, cyan)
             }
 
-            section(c, 1750f, 780f, 820f) {
-                text(c, if (dashboard) "SECONDARY" else "PRIMARY", 20f, 800f, 15f)
-            }
-            section(c, 1800f, 821f, 900f) { drawShowcase(c) }
-        }
-
-        private val iconCache = mutableMapOf<String, Bitmap>()
-
-        private fun showcasePackages(): List<String> =
-            getSharedPreferences("dot", 0).getString("showcase", "").orEmpty()
-                .split(",").filter { it.isNotBlank() }.take(5)
-
-        private fun showcaseAnimating(): Boolean =
-            unlocked() && showcasePackages().any {
-                val timestamp = DotNotificationListener.pulses[it] ?: return@any false
-                SystemClock.elapsedRealtime() - timestamp in 0L..2400L
-            }
-
-        // Sample the installed app icon into a small monochrome pixel grid.
-        private fun pixelIcon(pkg: String): Bitmap? {
-            iconCache[pkg]?.let { return it }
-            return try {
-                val drawable = packageManager.getApplicationIcon(pkg)
-                val bitmap = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888)
-                drawable.setBounds(0, 0, 16, 16)
-                drawable.draw(Canvas(bitmap))
-                iconCache[pkg] = bitmap
-                bitmap
-            } catch (_: Exception) {
-                null
+            if (shown("footer")) section(c, 1750f, 780f, 820f) {
+                val days = SystemClock.elapsedRealtime() / 86400000L
+                text(c, "UPTIME: $days DAYS", 20f, 792f, 10f, cyan)
+                text(c, Build.MODEL.uppercase(Locale.US), 20f, 806f, 10f)
             }
         }
 
-        private fun drawShowcase(c: Canvas) {
-            val packages = showcasePackages()
-            if (packages.isEmpty()) return
-            val now = SystemClock.elapsedRealtime()
-            packages.forEachIndexed { index, pkg ->
-                val x = 20f + index * 76f
-                val y = 837f
-                val count = if (unlocked()) DotNotificationListener.counts[pkg] ?: 0 else 0
-                val elapsed = now - (DotNotificationListener.pulses[pkg] ?: -10000L)
-                val active = unlocked() && elapsed in 0L..2400L
-                val wave = if (active) (kotlin.math.sin(elapsed / 100.0) + 1.0) / 2.0 else 0.0
-                val bitmap = pixelIcon(pkg)
-                if (bitmap != null) {
-                    for (row in 0 until 16) {
-                        for (col in 0 until 16) {
-                            val pixel = bitmap.getPixel(col, row)
-                            val light = (Color.red(pixel) + Color.green(pixel) + Color.blue(pixel)) / 3
-                            if (Color.alpha(pixel) < 96 || light < 45) continue
-                            p.style = Paint.Style.FILL
-                            p.color = if (active && row <= elapsed % 600L / 38L) red
-                                else Color.rgb(light, light, light)
-                            val left = x + col * 2.1f
-                            val top = y + row * 2.1f
-                            c.drawRect(left, top, left + 1.6f, top + 1.6f, p)
-                        }
-                    }
-                }
-                if (active || count > 0) {
-                    p.color = red
-                    p.style = Paint.Style.STROKE
-                    p.strokeWidth = 1f
-                    val spread = (wave * 5).toFloat()
-                    c.drawRect(x - 3 - spread, y - 3 - spread, x + 36 + spread, y + 36 + spread, p)
-                    p.style = Paint.Style.FILL
-                    text(c, if (count > 99) "99+" else count.toString(), x + 45f, y + 8f, 10f, red)
-                }
-                val label = try {
-                    packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString()
-                } catch (_: Exception) { pkg.substringAfterLast('.') }
-                text(c, label.take(10).uppercase(Locale.US), x, y + 47f, 8f)
-            }
-        }
     }
 }
