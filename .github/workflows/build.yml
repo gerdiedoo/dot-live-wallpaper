@@ -21,7 +21,7 @@ jobs:
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v6
         with:
-          gradle-version: '8.13'
+          gradle-version: '9.9.3'
           cache-provider: basic
       - name: Install Android SDK
         shell: bash
@@ -35,7 +35,7 @@ jobs:
             SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           fi
           (yes || true) | "$SDKMANAGER" --licenses
-          "$SDKMANAGER" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+          "$SDKMANAGER" "platform-tools" "platforms;android-35" "build-tools;36.0.0"
       - name: Bundle JetBrains Mono font
         run: |
           mkdir -p app/src/main/assets/fonts
@@ -48,10 +48,11 @@ jobs:
           DOT_KEY_PASSWORD: ${{ secrets.DOT_KEY_PASSWORD }}
           DOT_KEY_ALIAS: ${{ secrets.DOT_KEY_ALIAS }}
         run: |
+          gradle --version
           gradle assembleRelease --stacktrace
           mkdir -p dist
-          APK="$ANDROID_HOME/build-tools/35.0.0/apksigner"
-          ZIPALIGN="$ANDROID_HOME/build-tools/35.0.0/zipalign"
+          APK="$ANDROID_HOME/build-tools/36.0.0/apksigner"
+          ZIPALIGN="$ANDROID_HOME/build-tools/36.0.0/zipalign"
           "$ZIPALIGN" -P 16 -f 4 app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/aligned.apk"
           if [ -n "$DOT_KEYSTORE" ]; then
             printf '%s' "$DOT_KEYSTORE" | base64 -d > "$RUNNER_TEMP/dot.jks"
