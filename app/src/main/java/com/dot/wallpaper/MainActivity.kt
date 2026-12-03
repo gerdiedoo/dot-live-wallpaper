@@ -119,7 +119,7 @@ class MainActivity : Activity() {
             setPadding(dp(20), dp(18), dp(20), dp(28))
         }
         heading("DOT / CONFIGURATION")
-        note("All wallpaper elements are display-only. Changes apply when the wallpaper next draws.")
+        note("Customize the wallpaper below. Touch actions are optional and disabled by default.")
         button("Set live wallpaper") {
             startActivity(Intent(WallpaperManager.ACTION_CHANGE_LIVE_WALLPAPER)
                 .putExtra(WallpaperManager.EXTRA_LIVE_WALLPAPER_COMPONENT,
@@ -127,6 +127,10 @@ class MainActivity : Activity() {
         }
         heading("01 / LAYOUT")
         toggle("Secondary dashboard", "dashboard", false)
+        toggle("Enable wallpaper interaction", "interactive", false)
+        toggle("Tap clock to switch layouts", "tap_clock")
+        toggle("Tap showcased icons to open apps", "tap_apps")
+        note("Touch actions only run when interaction is enabled and the phone is unlocked. Music and other metrics remain display-only.")
         slider("Dashboard scale", "rail_scale", 55, 100, 90, 5, "%")
         slider("Dashboard horizontal offset", "rail_x", -10, 260, 0, 5)
         slider("Dashboard vertical offset", "rail_y", -20, 100, 0, 5)
@@ -168,6 +172,7 @@ class MainActivity : Activity() {
 
         heading("04 / APP SHOWCASE")
         toggle("Show app symbols", "show_apps")
+        choice("App icon style", "icon_style", arrayOf("Dotted", "Solid"), "Dotted")
         button("Choose showcased apps (up to five)") { chooseApps() }
         button("Reorder showcased apps") { reorderApps() }
         slider("Row vertical position", "showcase_y", 550, 780, 762, 2)
@@ -202,7 +207,8 @@ class MainActivity : Activity() {
                             "clock_size", "font_size", "pixel_font", "clock_outlines", "round_clock", "round_dots",
                             "text_color", "accent_color", "secondary_color", "step_goal", "showcase_y",
                             "showcase_width", "icon_size", "count_bar", "app_names", "boot_animation",
-                            "boot_ms", "notification_animation", "notification_style", "notification_ms")
+                            "boot_ms", "notification_animation", "notification_style", "notification_ms",
+                            "icon_style", "interactive", "tap_clock", "tap_apps")
                     }.forEach { editor.remove(it) }
                     editor.apply()
                     renderSettings()
