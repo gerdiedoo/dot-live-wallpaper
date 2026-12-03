@@ -9,6 +9,28 @@ import java.text.SimpleDateFormat
 import java.util.*
 
 class DashboardData(private val context: Context): SensorEventListener {
+    companion object {
+        private var instance: DashboardData? = null
+
+        fun shared(context: Context): DashboardData =
+            instance ?: DashboardData(context.applicationContext).also { instance = it }
+    }
+
+    private var consumers = 0
+
+    // Both the wallpaper and the editor use one sensor listener and weather cache.
+    fun acquire() {
+        consumers++
+        startSteps()
+    }
+
+    fun release() {
+        consumers = (consumers - 1).coerceAtLeast(0)
+        if (consumers == 0) close()
+    }
+
+    fun cachedSteps(): Long? = steps()
+
     private val prefs = context.getSharedPreferences("dot", 0)
     private val sm = context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
     private val sensor = sm.getDefaultSensor(Sensor.TYPE_STEP_COUNTER)
