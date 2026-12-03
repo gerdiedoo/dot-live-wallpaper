@@ -12,25 +12,29 @@ class DotNotificationListener : NotificationListenerService() {
             private set
     }
 
-    private val known = mutableSetOf<String>()
+    private val known = mutableMapOf<String, Pair<Long, Int>>()
 
     private fun refresh() {
         val active = activeNotifications.orEmpty().filter {
             !it.isOngoing && (it.notification.flags and android.app.Notification.FLAG_GROUP_SUMMARY) == 0
         }
         counts = active.groupingBy { it.packageName }.eachCount()
-        known.retainAll(active.map { it.key }.toSet())
+        known.keys.retainAll(active.map { it.key }.toSet())
     }
 
     override fun onListenerConnected() {
         refresh()
-        known.addAll(activeNotifications.orEmpty().map { it.key })
+        activeNotifications.orEmpty().forEach { known[it.key] = it.postTime to it.notification.number }
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
-        if (!sbn.isOngoing && (sbn.notification.flags and android.app.Notification.FLAG_GROUP_SUMMARY) == 0 && known.add(sbn.key)) {
+        if (!sbn.isOngoing && (sbn.notification.flags and android.app.Notification.FLAG_GROUP_SUMMARY) == 0 ) {
+            val signature = sbn.postTime to sbn.notification.number
+            val previous = known.put(sbn.key, signature)
+            if (previous != signature) {
             pulses = pulses.filterValues { SystemClock.elapsedRealtime() - it < 10000L } +
                 (sbn.packageName to SystemClock.elapsedRealtime())
+            }
         }
         refresh()
     }
