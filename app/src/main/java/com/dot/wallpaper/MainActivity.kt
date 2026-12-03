@@ -23,7 +23,7 @@ class MainActivity: Activity() {
             }
         })
         layout.addView(Button(this).apply {
-            text ="Enable music display"
+            text = "Enable music and notification display"
             setOnClickListener {
                 startActivity(Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
             }
@@ -51,8 +51,47 @@ class MainActivity: Activity() {
                 if (android.os.Build.VERSION.SDK_INT>=29) requestPermissions(arrayOf(android.Manifest.permission.ACTIVITY_RECOGNITION), 42) else Toast.makeText(this@MainActivity,"Step sensor enabled if available", Toast.LENGTH_SHORT).show()
             }
         })
+        layout.addView(Button(this).apply {
+            text = "Choose showcased apps"
+            setOnClickListener { chooseApps() }
+        })
+        layout.addView(Switch(this).apply {
+            text = "Secondary dashboard"
+            isChecked = prefs.getBoolean("dashboard", false)
+            setOnCheckedChangeListener { _, checked ->
+                prefs.edit().putBoolean("dashboard", checked).apply()
+            }
+        })
         setContentView(ScrollView(this).apply {
             addView(layout)
         })
+    }
+    private fun chooseApps() {
+        val prefs = getSharedPreferences("dot", 0)
+        val apps = packageManager.queryIntentActivities(
+            Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0
+        ).distinctBy { it.activityInfo.packageName }
+            .filter { it.activityInfo.packageName != packageName }
+            .sortedBy { it.loadLabel(packageManager).toString().lowercase() }
+        val selected = prefs.getString("showcase", "").orEmpty().split(",")
+            .filter { it.isNotBlank() }.toMutableList()
+        val labels = apps.map { it.loadLabel(packageManager).toString() }.toTypedArray()
+        val checked = BooleanArray(apps.size) { apps[it].activityInfo.packageName in selected }
+        AlertDialog.Builder(this)
+            .setTitle("Showcase up to 5 apps")
+            .setMultiChoiceItems(labels, checked) { dialog, index, enabled ->
+                val pkg = apps[index].activityInfo.packageName
+                if (enabled && pkg !in selected) {
+                    if (selected.size >= 5) {
+                        (dialog as AlertDialog).listView.setItemChecked(index, false)
+                        Toast.makeText(this, "Choose up to five apps", Toast.LENGTH_SHORT).show()
+                    } else selected.add(pkg)
+                } else if (!enabled) selected.remove(pkg)
+            }
+            .setPositiveButton("Save") { _, _ ->
+                prefs.edit().putString("showcase", selected.joinToString(",")).apply()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
     }
 }
