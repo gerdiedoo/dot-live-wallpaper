@@ -221,6 +221,12 @@ class DotWallpaper: WallpaperService() {
                     section(c, 1800f, 0f, 900f) {
                         showcase.draw(c, unlocked(), white, red)
                     }
+                    if (shown("footer")) section(c, 1980f, 0f, 900f) {
+                        val y = prefs.getInt("showcase_y", 762).coerceIn(550, 780) + 88f
+                        val days = SystemClock.elapsedRealtime() / 86400000L
+                        text(c, "UPTIME: $days DAYS", 20f, y, 10f, cyan)
+                        text(c, Build.MODEL.uppercase(Locale.US), 20f, y + 13f, 10f)
+                    }
                     c.restore()
                 }
             }  catch (_: Exception) {
@@ -273,7 +279,7 @@ class DotWallpaper: WallpaperService() {
 
             section(c, 0f, 42f, 90f) {
                 text(c, "SYSTEM / " + if (dashboard) "02" else "01", 20f, 57f, 10f)
-                text(c, fmt("EEE dd MMM").uppercase(), 20f, 72f, 10f, cyan)
+                if (shown("date")) text(c, fmt("EEE dd MMM").uppercase(), 20f, 72f, 10f, cyan)
             }
 
             if (shown("clock") && !dashboard) {
@@ -283,10 +289,14 @@ class DotWallpaper: WallpaperService() {
             } else if (shown("clock")) {
                 section(c, 180f, 85f, 284f) {
                     text(c, fmt("HH:mm:ss"), 20f, 100f, 17f)
-                    metric(c, "BRIGHTNESS", "$brightness%", 126f, brightness, red)
-                    metric(c, "VOLUME", "$volume%", 164f, volume, red)
-                    metric(c, "WIFI", if (wifi) "CONNECTED" else "OFFLINE", 202f, if (wifi) 100 else 0)
-                    metric(c, "CELLULAR", if (cellular) "ACTIVE" else "INACTIVE", 240f, if (cellular) 100 else 0)
+                    if (shown("system")) {
+                        metric(c, "BRIGHTNESS", "$brightness%", 126f, brightness, red)
+                        metric(c, "VOLUME", "$volume%", 164f, volume, red)
+                    }
+                    if (shown("connection")) {
+                        metric(c, "WIFI", if (wifi) "CONNECTED" else "OFFLINE", 202f, if (wifi) 100 else 0)
+                        metric(c, "CELLULAR", if (cellular) "ACTIVE" else "INACTIVE", 240f, if (cellular) 100 else 0)
+                    }
                 }
             }
 
@@ -348,11 +358,7 @@ class DotWallpaper: WallpaperService() {
                 musicLine(c, artist, 734f, 10f, cyan)
             }
 
-            if (shown("footer")) section(c, 1750f, 780f, 820f) {
-                val days = SystemClock.elapsedRealtime() / 86400000L
-                text(c, "UPTIME: $days DAYS", 20f, 792f, 10f, cyan)
-                text(c, Build.MODEL.uppercase(Locale.US), 20f, 806f, 10f)
-            }
+
         }
 
     }
