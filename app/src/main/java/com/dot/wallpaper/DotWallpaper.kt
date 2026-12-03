@@ -76,7 +76,7 @@ class DotWallpaper: WallpaperService() {
         }
         override fun onCreate(holder: SurfaceHolder) {
             super.onCreate(holder)
-            setTouchEventsEnabled(true)
+            setTouchEventsEnabled(false)
             dashboard = getSharedPreferences("dot", 0).getBoolean("dashboard", false)
             val filter = IntentFilter().apply {
                 addAction(Intent.ACTION_SCREEN_OFF)
@@ -181,6 +181,11 @@ class DotWallpaper: WallpaperService() {
         private fun fmt(s: String) = SimpleDateFormat(s, Locale.US).format(Date())
         private fun draw() {
             handler.removeCallbacks(tick)
+            val selectedLayout = getSharedPreferences("dot", 0).getBoolean("dashboard", false)
+            if (selectedLayout != dashboard) {
+                dashboard = selectedLayout
+                switchStart = SystemClock.uptimeMillis()
+            }
             if (switchStart>0L && SystemClock.uptimeMillis()-switchStart>=2200L) switchStart = 0L
             var c: Canvas? = null
             try {
@@ -200,7 +205,7 @@ class DotWallpaper: WallpaperService() {
                 }  catch (_: Exception) {
                 }
             }
-            if (visible) handler.postDelayed(tick, if (pendingUnlock) 100L else if (bootElapsed()<2200L || switchStart>0L) 16L else 1000L)
+            if (visible) handler.postDelayed(tick, if (pendingUnlock) 100L else if (bootElapsed()<2200L || switchStart>0L || showcaseAnimating()) 16L else 1000L)
         }
         private fun section(c: Canvas, delay: Float, top: Float, bottom: Float, block:()->Unit) {
             val f = phase(delay, 420f)
@@ -309,29 +314,77 @@ class DotWallpaper: WallpaperService() {
             section(c, 1750f, 780f, 820f) {
                 text(c, if (dashboard) "SECONDARY" else "PRIMARY", 20f, 800f, 15f)
             }
+            section(c, 1800f, 821f, 900f) { drawShowcase(c) }
         }
 
-        private fun launch(intent: Intent) {
-            try {
-                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                startActivity(intent)
-            }  catch (_: Exception) {
+        private val iconCache = mutableMapOf<String, Bitmap>()
+
+        private fun showcasePackages(): List<String> =
+            getSharedPreferences("dot", 0).getString("showcase", "").orEmpty()
+                .split(",").filter { it.isNotBlank() }.take(5)
+
+        private fun showcaseAnimating(): Boolean =
+            unlocked() && showcasePackages().any {
+                val timestamp = DotNotificationListener.pulses[it] ?: return@any false
+                SystemClock.elapsedRealtime() - timestamp in 0L..2400L
+            }
+
+        // Sample the installed app icon into a small monochrome pixel grid.
+        private fun pixelIcon(pkg: String): Bitmap? {
+            iconCache[pkg]?.let { return it }
+            return try {
+                val drawable = packageManager.getApplicationIcon(pkg)
+                val bitmap = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888)
+                drawable.setBounds(0, 0, 16, 16)
+                drawable.draw(Canvas(bitmap))
+                iconCache[pkg] = bitmap
+                bitmap
+            } catch (_: Exception) {
+                null
             }
         }
-        override fun onTouchEvent(e: MotionEvent) {
-            if (e.action==MotionEvent.ACTION_UP && unlocked() && bootElapsed()>=2200L) {
-                val x = e.x*420/w
-                val y = e.y*900/h
-                when {
-                    x < 155 && y in 75f..285f -> {
-                        dashboard = !dashboard
-                        switchStart = SystemClock.uptimeMillis()
-                        getSharedPreferences("dot", 0).edit().putBoolean("dashboard", dashboard).apply()
-                        draw()
+
+        private fun drawShowcase(c: Canvas) {
+            val packages = showcasePackages()
+            if (packages.isEmpty()) return
+            val now = SystemClock.elapsedRealtime()
+            packages.forEachIndexed { index, pkg ->
+                val x = 20f + index * 76f
+                val y = 837f
+                val count = if (unlocked()) DotNotificationListener.counts[pkg] ?: 0 else 0
+                val elapsed = now - (DotNotificationListener.pulses[pkg] ?: -10000L)
+                val active = unlocked() && elapsed in 0L..2400L
+                val wave = if (active) (kotlin.math.sin(elapsed / 100.0) + 1.0) / 2.0 else 0.0
+                val bitmap = pixelIcon(pkg)
+                if (bitmap != null) {
+                    for (row in 0 until 16) {
+                        for (col in 0 until 16) {
+                            val pixel = bitmap.getPixel(col, row)
+                            val light = (Color.red(pixel) + Color.green(pixel) + Color.blue(pixel)) / 3
+                            if (Color.alpha(pixel) < 96 || light < 45) continue
+                            p.style = Paint.Style.FILL
+                            p.color = if (active && row <= elapsed % 600L / 38L) red
+                                else Color.rgb(light, light, light)
+                            val left = x + col * 2.1f
+                            val top = y + row * 2.1f
+                            c.drawRect(left, top, left + 1.6f, top + 1.6f, p)
+                        }
                     }
                 }
+                if (active || count > 0) {
+                    p.color = red
+                    p.style = Paint.Style.STROKE
+                    p.strokeWidth = 1f
+                    val spread = (wave * 5).toFloat()
+                    c.drawRect(x - 3 - spread, y - 3 - spread, x + 36 + spread, y + 36 + spread, p)
+                    p.style = Paint.Style.FILL
+                    text(c, if (count > 99) "99+" else count.toString(), x + 45f, y + 8f, 10f, red)
+                }
+                val label = try {
+                    packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString()
+                } catch (_: Exception) { pkg.substringAfterLast('.') }
+                text(c, label.take(10).uppercase(Locale.US), x, y + 47f, 8f)
             }
-            super.onTouchEvent(e)
         }
     }
 }
