@@ -26,9 +26,18 @@ An AMOLED-friendly Android live wallpaper with a pixel-matrix clock, terminal-st
 - **Music:** Tap Enable music and notification display and grant DOT notification access if you trust the app. This sensitive permission allows media-session metadata access. DOT displays track and artist information without playback controls.
 - Other dashboard elements are display-only.
 
-## Live wallpaper editor
+## Live wallpaper studio
 
-Open DOT to see a persistent live preview above the scrolling settings. It uses the same canvas renderer and preferences as the wallpaper. Adjust sliders, colors, module visibility and app icons to see changes immediately. Use the section shortcuts to navigate the settings. Expand opens a larger preview. Replay unlock and Test alert play animations locally in the preview without leaving DOT. Changes are saved automatically. The preview does not launch apps when tapped; your home screen retains its own interaction settings. Android launcher icons and widgets are not included in the wallpaper preview.
+DOT uses a Jetpack Compose / Material 3 editor with a persistent shared-renderer preview, AMOLED theme, and six section tabs: Layout, Style, Modules, Apps, Effects, and Interaction.
+
+- **Layout:** Choose the dashboard and adjust its position, scale, clock and text.
+- **Style:** Edit palette swatches with RGB sliders or hex values, and choose dotted or solid icons.
+- **Modules:** Toggle dashboard elements and configure weather and step tracking.
+- **Apps:** Search and choose up to five installed apps, reorder them and configure notification display.
+- **Effects:** Customize animation duration and style; replay unlock and test alerts directly in the preview.
+- **Interaction:** Switch between display-only and interactive modes, with individual clock and app controls. Reset appearance here without removing selected apps or the weather city.
+
+Changes save automatically. Expand opens a larger preview. Apply opens the Android wallpaper selector. The preview is display-only and does not include real launcher widgets or shortcuts. The existing Recent Apps guard remains in place.
 
 ## Appearance and animation
 
