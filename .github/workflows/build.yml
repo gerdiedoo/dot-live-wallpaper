@@ -21,7 +21,7 @@ jobs:
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v6
         with:
-          gradle-version: '8.9'
+          gradle-version: '8.13'
           cache-provider: basic
       - name: Install Android SDK
         shell: bash
@@ -61,22 +61,9 @@ jobs:
             exit 1
           fi
           "$APK" verify --verbose dist/DOT.apk
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v6
         with:
           name: DOT-APK-${{ github.run_number }}
           path: dist/DOT.apk
           if-no-files-found: error
 
-# Build request: home-screen unlock animation and read-only music
-
-# Permanent signing build requested
-
-# Build display-only battery widget
-
-# Build redesigned DOT animation release
-
-# Build video-reference left-rail redesign
-
-# Build configurable passive app showcase
-
-# Build customizable reference-style notification dashboard
