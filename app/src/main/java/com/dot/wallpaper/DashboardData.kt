@@ -60,11 +60,16 @@ class DashboardData(private val context: Context): SensorEventListener {
     fun steps(): Long? = if (sensor==null || !listening) null else if (prefs.getString("step_day","")==day()) prefs.getLong("step_count", 0) else 0
     fun weather(): String = if (prefs.getString("weather_city","")==prefs.getString("city","") && System.currentTimeMillis()-prefs.getLong("weather_time", 0)<10800000) prefs.getString("weather_temp","--") ?:"--" else"--"
     fun sunset(): String = if (weather()=="--")"--" else prefs.getString("weather_sunset","--") ?:"--"
+    fun weatherDetails(): JSONObject? {
+        if (weather() == "--") return null
+        return try { JSONObject(prefs.getString("weather_details", "{}") ?: "{}") } catch (_: Exception) { null }
+    }
+
     fun refresh() {
         val city = prefs.getString("city","")?.trim().orEmpty()
         if (city.isEmpty() || busy) return
         val now = System.currentTimeMillis()
-        if (now-lastAttempt<60000 || (prefs.getString("weather_city","")==city && now-prefs.getLong("weather_time", 0)<1800000)) return
+        if (now-lastAttempt<60000 || (prefs.getString("weather_city","")==city && now-prefs.getLong("weather_time", 0)<1800000 && prefs.contains("weather_details"))) return
         lastAttempt = now
         busy = true
         Thread {
@@ -81,10 +86,20 @@ class DashboardData(private val context: Context): SensorEventListener {
                 val place = get("https://geocoding-api.open-meteo.com/v1/search?name=$q&count=1&language=en").getJSONArray("results").getJSONObject(0)
                 val lat = place.getDouble("latitude")
                 val lon = place.getDouble("longitude")
-                val data = get("https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon&current=temperature_2m&daily=sunset&timezone=auto&forecast_days=1")
-                val temp = data.getJSONObject("current").getDouble("temperature_2m")
-                val sunset = data.getJSONObject("daily").getJSONArray("sunset").getString(0).substringAfter("T")
-                prefs.edit().putString("weather_city", city).putString("weather_temp", String.format(Locale.US,"%.0f°C", temp)).putString("weather_sunset", sunset).putLong("weather_time", System.currentTimeMillis()).apply()
+                val data = get("https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,cloud_cover,surface_pressure,wind_speed_10m,wind_direction_10m&daily=temperature_2m_max,temperature_2m_min,weather_code,precipitation_probability_max,sunrise,sunset&timezone=auto&forecast_days=3")
+                val current = data.getJSONObject("current")
+                val daily = data.getJSONObject("daily")
+                val temp = current.getDouble("temperature_2m")
+                val sunset = daily.getJSONArray("sunset").getString(0).substringAfter("T")
+                val details = JSONObject().put("place", place.optString("name", city))
+                    .put("current", current).put("daily", daily)
+                if (prefs.getString("city", "")?.trim() == city) {
+                    prefs.edit().putString("weather_city", city)
+                        .putString("weather_temp", String.format(Locale.US,"%.0f°C", temp))
+                        .putString("weather_sunset", sunset)
+                        .putString("weather_details", details.toString())
+                        .putLong("weather_time", System.currentTimeMillis()).apply()
+                }
             }  catch (_: Exception) {
             }  finally {
                 busy = false
