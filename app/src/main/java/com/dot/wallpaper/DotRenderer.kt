@@ -42,6 +42,7 @@ class DotRenderer(private val context: Context, private val data: DashboardData,
 
     private var animationStart = 0L
     private var dashboard = prefs.getBoolean("dashboard", false)
+    private var clockInfo = prefs.getBoolean("clock_info", false)
     private var forceAnimation = false
 
     fun replayInitialization() {
@@ -55,8 +56,10 @@ class DotRenderer(private val context: Context, private val data: DashboardData,
     fun update(active: Boolean) {
         if (!active) return
         val selected = prefs.getBoolean("dashboard", false)
-        if (selected != dashboard) {
+        val info = prefs.getBoolean("clock_info", false)
+        if (selected != dashboard || info != clockInfo) {
             dashboard = selected
+            clockInfo = info
             animationStart = SystemClock.uptimeMillis()
             forceAnimation = false
         }
@@ -75,7 +78,7 @@ class DotRenderer(private val context: Context, private val data: DashboardData,
         return x * x * (3 - 2 * x)
     }
 
-    private fun layout() = DashboardLayout.plan(prefs.getBoolean("dashboard", false), ::shown)
+    private fun layout() = DashboardLayout.plan(clockInfo, ::shown)
 
     private fun railScale() = if (dashboard) prefs.getInt("weather_scale", 90).coerceIn(55, 120) / 100f
         else prefs.getInt("rail_scale", 90).coerceIn(55, 100) / 100f
@@ -156,7 +159,7 @@ class DotRenderer(private val context: Context, private val data: DashboardData,
     private fun showcaseTop(): Float {
         val base = prefs.getInt("showcase_y", 762).coerceIn(550, 780).toFloat()
         if (dashboard || prefs.getBoolean("pin_app_row", true)) return base
-        val removed = DashboardLayout.removedHeight(prefs.getBoolean("dashboard", false), ::shown)
+        val removed = DashboardLayout.removedHeight(clockInfo, ::shown)
         return (base - removed * railScale()).coerceAtLeast(42f)
     }
 
@@ -196,14 +199,25 @@ class DotRenderer(private val context: Context, private val data: DashboardData,
 
     fun packageAt(x: Float, y: Float) = if (lockScreen) null else showcase.packageAt(x, y, showcaseTop())
 
-    fun clockAt(x: Float, y: Float): Boolean {
+    private fun localPoint(x: Float, y: Float): Pair<Float, Float> {
         val scale = railScale()
-        if (lockScreen) return false
-        val localX = (x - railOffset() - 20f) / scale + 20f
-        val localY = (y - railY() - 42f) / scale + 42f
-        if (dashboard) return localX in 15f..180f && localY in 42f..595f
+        return Pair((x - railOffset() - 20f) / scale + 20f,
+            (y - railY() - 42f) / scale + 42f)
+    }
+
+    fun clockAt(x: Float, y: Float): Boolean {
+        if (lockScreen || dashboard || !shown("clock")) return false
+        val (localX, localY) = localPoint(x, y)
         val clock = layout().firstOrNull { it.module == Module.CLOCK || it.module == Module.SMALL_CLOCK } ?: return false
-        return localX in 15f..140f && localY in clock.top..(clock.top + clock.height)
+        return localX in 15f..160f && localY in clock.top..(clock.top + clock.height)
+    }
+
+    fun weatherAt(x: Float, y: Float): Boolean {
+        if (lockScreen) return false
+        val (localX, localY) = localPoint(x, y)
+        if (dashboard) return localX in 15f..190f && localY in 42f..595f
+        val weather = layout().firstOrNull { it.module == Module.WEATHER } ?: return false
+        return localX in 15f..180f && localY in weather.top..(weather.top + weather.height)
     }
 
     // Compact left-hand rail, leaving the launcher area unobstructed.
@@ -334,7 +348,7 @@ class DotRenderer(private val context: Context, private val data: DashboardData,
                 section(c, (index * 130f).coerceAtMost(1650f), sourceTop, sourceTop + block.height) {
                     when (block.module) {
                         Module.HEADER -> {
-                            text(c, "SYSTEM / " + if (dashboard) "02" else "01", 20f, 57f, 10f)
+                            text(c, "SYSTEM / " + if (clockInfo) "02" else "01", 20f, 57f, 10f)
                             if (shown("date")) text(c, fmt("EEE dd MMM").uppercase(), 20f, 72f, 10f, cyan)
                         }
                         Module.CLOCK -> {
