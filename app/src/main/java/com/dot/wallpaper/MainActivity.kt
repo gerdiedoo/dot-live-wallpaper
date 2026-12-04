@@ -90,7 +90,7 @@ class MainActivity : ComponentActivity() {
     } catch (_: Exception) { pkg.substringAfterLast('.') }
 
     private fun resetAppearance(prefs: SharedPreferences) {
-        val keys = setOf("dashboard", "rail_scale", "rail_x", "rail_y",
+        val keys = setOf("dashboard", "clock_info", "tap_weather", "rail_scale", "rail_x", "rail_y",
             "clock_size", "font_size", "pixel_font", "clock_outlines", "round_clock",
             "round_dots", "text_color", "accent_color", "secondary_color", "step_goal",
             "showcase_y", "showcase_width", "icon_size", "count_bar", "app_names",
@@ -246,7 +246,7 @@ class MainActivity : ComponentActivity() {
                                     }, modifier = Modifier.width(112.dp).height(previewHeight))
                                 }
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                    Text(if (bool("dashboard", false)) "02 / WEATHER" else "01 / PRIMARY",
+                                    Text(if (bool("dashboard", false)) "02 / WEATHER" else if (bool("clock_info", false)) "01 / INFORMATION" else "01 / PRIMARY",
                                         color = Cyan, fontFamily = FontFamily.Monospace, fontSize = 12.sp)
                                     Text("Live changes", color = Muted, fontSize = 13.sp)
                                     if (!lockProfile) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -287,6 +287,12 @@ class MainActivity : ComponentActivity() {
                                             put("dashboard", it == "Weather")
                                         }
                                         Text(if (weatherMode) "Detailed weather dashboard" else "Primary dashboard", color = Muted, fontSize = 12.sp)
+                                        if (!weatherMode) {
+                                            Text("Primary view", color = White, fontSize = 16.sp)
+                                            Segments(listOf("Clock", "Information"), if (bool("clock_info", false)) "Information" else "Clock") {
+                                                put("clock_info", it == "Information")
+                                            }
+                                        }
                                         val sideKey = if (weatherMode) "weather_side" else "rail_side"
                                         val xKey = if (weatherMode) "weather_x" else "rail_x"
                                         val yKey = if (weatherMode) "weather_y" else "rail_y"
@@ -299,7 +305,7 @@ class MainActivity : ComponentActivity() {
                                         Range("Horizontal offset", xKey, -260, 260, 0, 5)
                                         Range("Vertical offset", yKey, -20, if (lockProfile) 350 else 220,
                                             ScreenProfile.verticalOffset(lockProfile), 5)
-                                        if (weatherMode) Text("Tap the weather dashboard to return to Primary when home-screen interaction is enabled. Set the weather city in Home screen → Modules.", color = Muted, fontSize = 12.sp)
+                                        if (weatherMode) Text("Tap the weather dashboard to return to your previous Primary view. Set the weather city in Home screen → Modules.", color = Muted, fontSize = 12.sp)
                                         if (lockProfile) Text("App icons, notification counts and touch actions are always hidden here. Adjust the position to avoid the Android clock.", color = Muted, fontSize = 12.sp)
                                     }
                                     Group("02 / Clock & type") {
@@ -478,7 +484,8 @@ class MainActivity : ComponentActivity() {
                                             if (interactive) "Interactive" else "Display only") {
                                             put("interactive", it == "Interactive")
                                         }
-                                        Toggle("Tap clock / weather to switch dashboards", "tap_clock", enabled = interactive)
+                                        Toggle("Tap clock to switch Clock / Information", "tap_clock", enabled = interactive)
+                                        Toggle("Tap weather to open / close weather details", "tap_weather", enabled = interactive)
                                         Toggle("Tap icons to launch apps", "tap_apps", enabled = interactive)
                                         Text("Home-screen taps depend on launcher support. Preview never launches apps. Recent Apps and lock-screen guards remain enabled.",
                                             color = Muted, fontSize = 12.sp)
