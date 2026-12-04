@@ -107,3 +107,7 @@ In **Photos**, select up to 20 images via Android's document picker. DOT copies 
 The editor defaults to a smaller live preview beside its controls, leaving more room for personalization. Hide collapses it to a compact header, Show restores it, and Expand opens a near-full-screen preview. The Hide/Show preference is saved separately from wallpaper appearance. Settings have larger text and buttons, with minus/plus controls for fine slider adjustments. In Photos, choose Color or Black & white to apply a reversible grayscale filter; each screen profile stores its own photo color setting. Original imported images are not changed.
 
 Clock / Information and Weather navigation have independent switches under Interaction. Layout lets you preview either page and choose the Primary clock or information view. The home app row stays pinned by default; lock-screen interactions remain disabled.
+
+### True left/right alignment
+
+Selecting Right aligns the text, clock and dot grids to a common right edge, rather than simply translating a left-aligned panel. Progress grids fill from the right in this mode. Text remains readable in its normal order, and the primary and weather sides remain independent in each profile. App icons and photos retain their own positions.
