@@ -86,13 +86,13 @@ class MainActivity : ComponentActivity() {
         packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString()
     } catch (_: Exception) { pkg.substringAfterLast('.') }
 
-    private fun resetAppearance() {
+    private fun resetAppearance(prefs: SharedPreferences) {
         val keys = setOf("dashboard", "rail_scale", "rail_x", "rail_y",
             "clock_size", "font_size", "pixel_font", "clock_outlines", "round_clock",
             "round_dots", "text_color", "accent_color", "secondary_color", "step_goal",
             "showcase_y", "showcase_width", "icon_size", "count_bar", "app_names",
             "boot_animation", "boot_ms", "notification_animation", "notification_style",
-            "notification_ms", "icon_style", "interactive", "tap_clock", "tap_apps", "pin_app_row")
+            "notification_ms", "icon_style", "interactive", "tap_clock", "tap_apps", "pin_app_row", "rail_side")
         val edit = prefs.edit()
         prefs.all.keys.filter { it.startsWith("show_") || it in keys }.forEach { edit.remove(it) }
         edit.apply()
@@ -101,9 +101,11 @@ class MainActivity : ComponentActivity() {
     @OptIn(ExperimentalMaterial3Api::class)
     @Composable
     private fun Editor() {
+        var lockProfile by rememberSaveable { mutableStateOf(false) }
+        val prefs = remember(lockProfile) { ScreenProfile.preferences(this@MainActivity, lockProfile) }
         // A preference snapshot also reflects changes made by the wallpaper service.
-        var values by remember { mutableStateOf(prefs.all.toMap()) }
-        DisposableEffect(Unit) {
+        var values by remember(prefs) { mutableStateOf(prefs.all.toMap()) }
+        DisposableEffect(prefs) {
             val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
                 values = prefs.all.toMap()
             }
@@ -125,7 +127,8 @@ class MainActivity : ComponentActivity() {
             values = prefs.all.toMap()
         }
 
-        val tabs = listOf("Layout", "Style", "Modules", "Apps", "Effects", "Interaction")
+        val tabs = if (lockProfile) listOf("Layout", "Style", "Modules")
+            else listOf("Layout", "Style", "Modules", "Apps", "Effects", "Interaction")
         var tab by rememberSaveable { mutableStateOf("Layout") }
         var sheet by rememberSaveable { mutableStateOf("") }
         var expanded by rememberSaveable { mutableStateOf(false) }
@@ -135,7 +138,8 @@ class MainActivity : ComponentActivity() {
         val version = remember { packageManager.getPackageInfo(packageName, 0).versionName ?: "" }
 
         @Composable fun Toggle(title: String, key: String, default: Boolean = true, enabled: Boolean = true) {
-            SettingToggle(title, bool(key, default), enabled) { put(key, it) }
+            val initial = if (key.startsWith("show_") && lockProfile) ScreenProfile.visibleByDefault(key.removePrefix("show_"), true) else default
+            SettingToggle(title, bool(key, initial), enabled) { put(key, it) }
         }
         @Composable fun Range(title: String, key: String, low: Int, high: Int, default: Int,
                               step: Int = 1, suffix: String = "") {
@@ -158,6 +162,14 @@ class MainActivity : ComponentActivity() {
                             Text("Apply", fontWeight = FontWeight.SemiBold)
                         }
                     }
+                    Segments(listOf("Home screen", "Lock screen"), if (lockProfile) "Lock screen" else "Home screen") {
+                        lockProfile = it == "Lock screen"
+                        tab = "Layout"
+                        sheet = ""
+                        expanded = false
+                        reset = false
+                    }
+                    Spacer(Modifier.height(8.dp))
                     Card(shape = RoundedCornerShape(24.dp),
                         colors = CardDefaults.cardColors(containerColor = Panel),
                         border = BorderStroke(1.dp, Line)) {
@@ -165,20 +177,24 @@ class MainActivity : ComponentActivity() {
                             verticalAlignment = Alignment.CenterVertically) {
                             Box(Modifier.size(7.dp).background(Cyan, RoundedCornerShape(50)))
                             Spacer(Modifier.width(7.dp))
-                            Text("LIVE PREVIEW", fontFamily = FontFamily.Monospace,
+                            Text(if (lockProfile) "LOCK PREVIEW" else "HOME PREVIEW", fontFamily = FontFamily.Monospace,
                                 color = Cyan, fontSize = 11.sp)
                             Spacer(Modifier.weight(1f))
                             Text(if (bool("dashboard", false)) "02 / SECONDARY" else "01 / PRIMARY",
                                 color = Muted, fontFamily = FontFamily.Monospace, fontSize = 10.sp)
                         }
-                        AndroidView(factory = { ctx ->
-                            WallpaperPreviewView(ctx).also { preview[0] = it }
-                        }, modifier = Modifier.fillMaxWidth().height(previewHeight))
+                        key(lockProfile) {
+                            AndroidView(factory = { ctx ->
+                                WallpaperPreviewView(ctx, lockProfile).also { preview[0] = it }
+                            }, modifier = Modifier.fillMaxWidth().height(previewHeight))
+                        }
                         Row(Modifier.fillMaxWidth().padding(8.dp),
                             horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             SmallAction("Expand", Modifier.weight(1f)) { expanded = true }
-                            SmallAction("Replay", Modifier.weight(1f)) { preview[0]?.replayInitialization() }
-                            SmallAction("Test alert", Modifier.weight(1f)) { preview[0]?.testNotification() }
+                            if (!lockProfile) {
+                                SmallAction("Replay", Modifier.weight(1f)) { preview[0]?.replayInitialization() }
+                                SmallAction("Test alert", Modifier.weight(1f)) { preview[0]?.testNotification() }
+                            }
                         }
                     }
                     Row(Modifier.fillMaxWidth().padding(vertical = 9.dp),
@@ -197,7 +213,7 @@ class MainActivity : ComponentActivity() {
                                     labelColor = Muted))
                         }
                     }
-                    key(tab) {
+                    key(lockProfile, tab) {
                         Column(Modifier.weight(1f).fillMaxWidth()
                             .verticalScroll(rememberScrollState()).padding(top = 12.dp, bottom = 18.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -210,8 +226,15 @@ class MainActivity : ComponentActivity() {
                                             put("dashboard", it == "Secondary")
                                         }
                                         Range("Dashboard scale", "rail_scale", 55, 100, 90, 5, "%")
-                                        Range("Horizontal offset", "rail_x", -10, 260, 0, 5)
-                                        Range("Vertical offset", "rail_y", -20, 100, 0, 5)
+                                        Text("Dashboard side", color = White, fontSize = 14.sp)
+                                        Segments(listOf("Left", "Right"), str("rail_side", "Left")) { side ->
+                                            put("rail_side", side)
+                                            put("rail_x", 0)
+                                        }
+                                        Range("Horizontal offset", "rail_x", -260, 260, 0, 5)
+                                        Range("Vertical offset", "rail_y", -20, if (lockProfile) 350 else 100,
+                                            ScreenProfile.verticalOffset(lockProfile), 5)
+                                        if (lockProfile) Text("App icons, notification counts and touch actions are always hidden here. Adjust the position to avoid the Android clock.", color = Muted, fontSize = 12.sp)
                                     }
                                     Group("02 / Clock & type") {
                                         Range("Clock size", "clock_size", 60, 110, 100, 5, "%")
@@ -220,6 +243,9 @@ class MainActivity : ComponentActivity() {
                                         Toggle("Hollow inactive pixels", "clock_outlines")
                                         Toggle("Round clock pixels", "round_clock", false)
                                         Toggle("Round progress dots", "round_dots")
+                                    }
+                                    if (lockProfile) Group("03 / Lock screen reset") {
+                                        SmallAction("Reset lock screen appearance") { reset = true }
                                     }
                                 }
                                 "Style" -> {
@@ -248,14 +274,14 @@ class MainActivity : ComponentActivity() {
                                             }
                                         }
                                     }
-                                    Group("02 / Icon treatment") {
+                                    if (!lockProfile) Group("02 / Icon treatment") {
                                         Segments(listOf("Dotted", "Solid"), str("icon_style", "Dotted")) {
                                             put("icon_style", it)
                                         }
                                     }
                                 }
                                 "Modules" -> {
-                                    Group("01 / Dashboard modules", "Hidden dashboard modules collapse automatically. The app row stays at the bottom by default.") {
+                                    Group("01 / Dashboard modules", if (lockProfile) "Independent lock-screen modules. Hidden sections collapse automatically." else "Hidden dashboard modules collapse automatically. The app row stays at the bottom by default.") {
                                         listOf("clock" to "Clock", "alarm" to "Next alarm",
                                             "battery" to "Battery", "system" to "Sound & screen",
                                             "connection" to "Connection", "weather" to "Weather & sunset",
@@ -263,7 +289,10 @@ class MainActivity : ComponentActivity() {
                                             "music" to "Music metadata", "footer" to "Uptime & device"
                                         ).forEach { (key, title) -> Toggle(title, "show_$key") }
                                     }
-                                    Group("02 / Data sources") {
+                                    if (lockProfile) Group("02 / Data sources") {
+                                        Text("Weather city and step goal are shared with your home profile. Change them in Home screen → Modules.", color = Muted, fontSize = 12.sp)
+                                    }
+                                    if (!lockProfile) Group("02 / Data sources") {
                                         var city by remember { mutableStateOf(str("city", "")) }
                                         OutlinedTextField(city, { city = it }, label = { Text("Weather city") },
                                             singleLine = true, modifier = Modifier.fillMaxWidth())
@@ -374,11 +403,13 @@ class MainActivity : ComponentActivity() {
                                 fontFamily = FontFamily.Monospace, fontSize = 12.sp)
                             TextButton(onClick = { expanded = false }) { Text("Close") }
                         }
-                        AndroidView(factory = { ctx -> WallpaperPreviewView(ctx).also { full[0] = it } },
+                        AndroidView(factory = { ctx -> WallpaperPreviewView(ctx, lockProfile).also { full[0] = it } },
                             modifier = Modifier.weight(1f).fillMaxWidth())
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            SmallAction("Replay", Modifier.weight(1f)) { full[0]?.replayInitialization() }
-                            SmallAction("Test alert", Modifier.weight(1f)) { full[0]?.testNotification() }
+                            if (!lockProfile) {
+                                SmallAction("Replay", Modifier.weight(1f)) { full[0]?.replayInitialization() }
+                                SmallAction("Test alert", Modifier.weight(1f)) { full[0]?.testNotification() }
+                            }
                         }
                     }
                 }
@@ -418,9 +449,9 @@ class MainActivity : ComponentActivity() {
         }
         if (reset) {
             AlertDialog(onDismissRequest = { reset = false }, title = { Text("Reset appearance?") },
-                text = { Text("Your selected apps and weather city will be kept.") },
+                text = { Text(if (lockProfile) "Only lock-screen appearance will be reset." else "Your selected apps and weather city will be kept.") },
                 confirmButton = { TextButton(onClick = {
-                    resetAppearance()
+                    resetAppearance(prefs)
                     values = prefs.all.toMap()
                     reset = false
                 }) { Text("Reset") } },
