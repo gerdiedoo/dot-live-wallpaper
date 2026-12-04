@@ -11,6 +11,9 @@ import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import org.json.JSONArray
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -92,7 +95,8 @@ class MainActivity : ComponentActivity() {
             "round_dots", "text_color", "accent_color", "secondary_color", "step_goal",
             "showcase_y", "showcase_width", "icon_size", "count_bar", "app_names",
             "boot_animation", "boot_ms", "notification_animation", "notification_style",
-            "notification_ms", "icon_style", "interactive", "tap_clock", "tap_apps", "pin_app_row", "rail_side")
+            "notification_ms", "icon_style", "interactive", "tap_clock", "tap_apps", "pin_app_row", "rail_side", "weather_side", "weather_scale", "weather_x", "weather_y",
+            "photo_enabled", "photo_x", "photo_y", "photo_width", "photo_height", "photo_radius", "photo_interval", "photo_fit", "photo_border")
         val edit = prefs.edit()
         prefs.all.keys.filter { it.startsWith("show_") || it in keys }.forEach { edit.remove(it) }
         edit.apply()
@@ -127,8 +131,37 @@ class MainActivity : ComponentActivity() {
             values = prefs.all.toMap()
         }
 
-        val tabs = if (lockProfile) listOf("Layout", "Style", "Modules")
-            else listOf("Layout", "Style", "Modules", "Apps", "Effects", "Interaction")
+        var photoTargetLock by rememberSaveable { mutableStateOf(false) }
+        var importingPhotos by remember { mutableStateOf(false) }
+        val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+            if (uris.isNotEmpty()) {
+                val target = ScreenProfile.preferences(this@MainActivity, photoTargetLock)
+                importingPhotos = true
+                // Keep the read grants while the selected documents are copied.
+                uris.take(20).forEach { uri ->
+                    try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+                    catch (_: Exception) {}
+                }
+                PhotoSlides.import(this@MainActivity, uris) { files ->
+                    uris.take(20).forEach { uri ->
+                        try { contentResolver.releasePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+                        catch (_: Exception) {}
+                    }
+                    if (files.isNotEmpty()) {
+                        val old = PhotoSlides.names(target)
+                        target.edit().putString("photo_files", JSONArray(files).toString())
+                            .putBoolean("photo_enabled", true).apply()
+                        PhotoSlides.remove(this@MainActivity, old)
+                    }
+                    importingPhotos = false
+                    Toast.makeText(this@MainActivity,
+                        if (files.isEmpty()) "No readable images imported" else "${files.size} photos imported",
+                        Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+        val tabs = if (lockProfile) listOf("Layout", "Style", "Modules", "Photos")
+            else listOf("Layout", "Style", "Modules", "Apps", "Photos", "Effects", "Interaction")
         var tab by rememberSaveable { mutableStateOf("Layout") }
         var sheet by rememberSaveable { mutableStateOf("") }
         var expanded by rememberSaveable { mutableStateOf(false) }
@@ -180,7 +213,7 @@ class MainActivity : ComponentActivity() {
                             Text(if (lockProfile) "LOCK PREVIEW" else "HOME PREVIEW", fontFamily = FontFamily.Monospace,
                                 color = Cyan, fontSize = 11.sp)
                             Spacer(Modifier.weight(1f))
-                            Text(if (bool("dashboard", false)) "02 / SECONDARY" else "01 / PRIMARY",
+                            Text(if (bool("dashboard", false)) "02 / WEATHER" else "01 / PRIMARY",
                                 color = Muted, fontFamily = FontFamily.Monospace, fontSize = 10.sp)
                         }
                         key(lockProfile) {
@@ -221,19 +254,25 @@ class MainActivity : ComponentActivity() {
                                 "Layout" -> {
                                     Group("01 / Composition", "Arrange the dashboard on your screen.") {
                                         Text("Dashboard", color = White, fontSize = 14.sp)
-                                        Segments(listOf("Primary", "Secondary"),
-                                            if (bool("dashboard", false)) "Secondary" else "Primary") {
-                                            put("dashboard", it == "Secondary")
+                                        val weatherMode = bool("dashboard", false)
+                                        Segments(listOf("Primary", "Weather"),
+                                            if (weatherMode) "Weather" else "Primary") {
+                                            put("dashboard", it == "Weather")
                                         }
-                                        Range("Dashboard scale", "rail_scale", 55, 100, 90, 5, "%")
+                                        Text(if (weatherMode) "Detailed weather dashboard" else "Primary dashboard", color = Muted, fontSize = 12.sp)
+                                        val sideKey = if (weatherMode) "weather_side" else "rail_side"
+                                        val xKey = if (weatherMode) "weather_x" else "rail_x"
+                                        val yKey = if (weatherMode) "weather_y" else "rail_y"
+                                        Range("Dashboard scale", if (weatherMode) "weather_scale" else "rail_scale", 55, if (weatherMode) 120 else 100, 90, 5, "%")
                                         Text("Dashboard side", color = White, fontSize = 14.sp)
-                                        Segments(listOf("Left", "Right"), str("rail_side", "Left")) { side ->
-                                            put("rail_side", side)
-                                            put("rail_x", 0)
+                                        Segments(listOf("Left", "Right"), str(sideKey, if (weatherMode) "Right" else "Left")) { side ->
+                                            put(sideKey, side)
+                                            put(xKey, 0)
                                         }
-                                        Range("Horizontal offset", "rail_x", -260, 260, 0, 5)
-                                        Range("Vertical offset", "rail_y", -20, if (lockProfile) 350 else 100,
+                                        Range("Horizontal offset", xKey, -260, 260, 0, 5)
+                                        Range("Vertical offset", yKey, -20, if (lockProfile) 350 else 220,
                                             ScreenProfile.verticalOffset(lockProfile), 5)
+                                        if (weatherMode) Text("Tap the weather dashboard to return to Primary when home-screen interaction is enabled. Set the weather city in Home screen → Modules.", color = Muted, fontSize = 12.sp)
                                         if (lockProfile) Text("App icons, notification counts and touch actions are always hidden here. Adjust the position to avoid the Android clock.", color = Muted, fontSize = 12.sp)
                                     }
                                     Group("02 / Clock & type") {
@@ -352,6 +391,40 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }
                                 }
+                                "Photos" -> {
+                                    Group("01 / Photo slideshow", "Select up to 20 images. They stay on this device.") {
+                                        val count = PhotoSlides.names(prefs).size
+                                        Toggle("Show photo slideshow", "photo_enabled", false)
+                                        Text("$count photos selected", color = Cyan, fontSize = 12.sp)
+                                        if (!importingPhotos) {
+                                            SmallAction(if (count == 0) "Choose photos" else "Replace photos") {
+                                                photoTargetLock = lockProfile
+                                                photoPicker.launch(arrayOf("image/*"))
+                                            }
+                                            if (count > 0) SmallAction("Remove all photos") {
+                                                val old = PhotoSlides.names(prefs)
+                                                put("photo_files", "[]")
+                                                put("photo_enabled", false)
+                                                PhotoSlides.remove(this@MainActivity, old)
+                                            }
+                                        } else Text("Importing photos…", color = Muted, fontSize = 12.sp)
+                                        if (lockProfile) Text("Photos selected for this profile are visible while your phone is locked. Use only photos you want displayed publicly.", color = Muted, fontSize = 12.sp)
+                                        Range("Change photo every", "photo_interval", 3, 120, 10, 1, " sec")
+                                    }
+                                    Group("02 / Size & placement", "Default: lower right, above the app row.") {
+                                        Range("Horizontal position", "photo_x", 0, 372, 272, 2)
+                                        Range("Vertical position", "photo_y", 0, 852, 585, 3)
+                                        Range("Width", "photo_width", 48, 320, 128, 4)
+                                        Range("Height", "photo_height", 48, 350, 128, 2)
+                                        Range("Corner radius", "photo_radius", 0, 40, 12)
+                                        Segments(listOf("Crop", "Fit"), str("photo_fit", "Crop")) { put("photo_fit", it) }
+                                        Toggle("Accent border", "photo_border")
+                                        SmallAction("Reset to lower right") {
+                                            put("photo_x", 272); put("photo_y", 585)
+                                            put("photo_width", 128); put("photo_height", 128)
+                                        }
+                                    }
+                                }
                                 "Effects" -> {
                                     Group("01 / Initialization") {
                                         Toggle("Unlock & layout animation", "boot_animation")
@@ -374,7 +447,7 @@ class MainActivity : ComponentActivity() {
                                             if (interactive) "Interactive" else "Display only") {
                                             put("interactive", it == "Interactive")
                                         }
-                                        Toggle("Tap clock to switch layouts", "tap_clock", enabled = interactive)
+                                        Toggle("Tap clock / weather to switch dashboards", "tap_clock", enabled = interactive)
                                         Toggle("Tap icons to launch apps", "tap_apps", enabled = interactive)
                                         Text("Home-screen taps depend on launcher support. Preview never launches apps. Recent Apps and lock-screen guards remain enabled.",
                                             color = Muted, fontSize = 12.sp)
