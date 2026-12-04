@@ -15,7 +15,7 @@ An AMOLED-friendly Android live wallpaper with a pixel-matrix clock, terminal-st
 3. Download its DOT-APK artifact (sign in to GitHub with repository access).
 4. Extract the ZIP and open DOT.apk on your phone.
 5. If prompted, authorize installation from the app opening the APK. Only install trusted builds.
-6. Open DOT, select **Set live wallpaper**, and choose **Home screen only**.
+6. Open DOT, select **Set live wallpaper**, and choose **Home screen and lock screen** to use both profiles, or **Home screen only** for just the home profile.
 
 ## Configure
 
@@ -30,7 +30,7 @@ An AMOLED-friendly Android live wallpaper with a pixel-matrix clock, terminal-st
 
 DOT uses a Jetpack Compose / Material 3 editor with a persistent shared-renderer preview, AMOLED theme, and six section tabs: Layout, Style, Modules, Apps, Effects, and Interaction.
 
-- **Layout:** Choose the dashboard and adjust its position, scale, clock and text.
+- **Layout:** Choose the dashboard, left/right alignment, position, scale, clock and text.
 - **Style:** Edit palette swatches with RGB sliders or hex values, and choose dotted or solid icons.
 - **Modules:** Toggle dashboard elements and configure weather and step tracking.
 - **Apps:** Search and choose up to five installed apps, reorder them and configure notification display.
@@ -89,3 +89,9 @@ DOT accepts launcher-generated wallpaper tap commands only, rather than raw touc
 ### Automatic module reflow
 
 Hidden dashboard modules no longer reserve vertical space. Remaining dashboard modules move upward in both layouts, while the app row and device footer stay anchored at their configured bottom position by default. In Apps, disable **Keep app row fixed at bottom** only if you prefer the app row to move upward as well. The editor uses the same layout and tap bounds as the wallpaper.
+
+### Separate home and lock screens
+
+Select **Home screen** or **Lock screen** above the live preview. Each profile has independent layout, alignment, colors, and module visibility. In Layout, choose Left or Right and adjust offsets. The lock screen defaults to battery, weather and steps, with a lower starting position to make room for Android's clock. App icons, notification counts, notification effects and touch actions are always disabled for the lock profile. Music and the DOT clock are off by default but can be enabled in Modules. Weather city and step goal are shared. Home app icons remain bottom-anchored by default.
+
+Tap Apply and select Home screen and lock screen in Android's wallpaper picker, where supported. Android 14+ wallpaper engines identify their destination using wallpaper flags; shared engines and older Android use keyguard state. DOT does not replace Android's actual lock-screen clock, notifications or shortcuts, so adjust offsets to avoid overlap. The in-app preview shows the DOT layer only. Availability of live wallpapers on the lock screen depends on the device's wallpaper picker.
