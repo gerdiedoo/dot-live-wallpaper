@@ -96,7 +96,7 @@ class MainActivity : ComponentActivity() {
             "showcase_y", "showcase_width", "icon_size", "count_bar", "app_names",
             "boot_animation", "boot_ms", "notification_animation", "notification_style",
             "notification_ms", "icon_style", "interactive", "tap_clock", "tap_apps", "pin_app_row", "rail_side", "weather_side", "weather_scale", "weather_x", "weather_y",
-            "photo_enabled", "photo_x", "photo_y", "photo_width", "photo_height", "photo_radius", "photo_interval", "photo_fit", "photo_border")
+            "photo_enabled", "photo_x", "photo_y", "photo_width", "photo_height", "photo_radius", "photo_interval", "photo_fit", "photo_border", "photo_grayscale")
         val edit = prefs.edit()
         prefs.all.keys.filter { it.startsWith("show_") || it in keys }.forEach { edit.remove(it) }
         edit.apply()
@@ -165,8 +165,23 @@ class MainActivity : ComponentActivity() {
         var tab by rememberSaveable { mutableStateOf("Layout") }
         var sheet by rememberSaveable { mutableStateOf("") }
         var expanded by rememberSaveable { mutableStateOf(false) }
+        val editorPrefs = remember { getSharedPreferences("dot_editor", 0) }
+        var showPreview by rememberSaveable { mutableStateOf(editorPrefs.getBoolean("show_preview", true)) }
+        var fullEffect by remember { mutableStateOf("") }
+        fun togglePreview() {
+            showPreview = !showPreview
+            editorPrefs.edit().putBoolean("show_preview", showPreview).apply()
+        }
         var reset by rememberSaveable { mutableStateOf(false) }
         val preview = remember { arrayOfNulls<WallpaperPreviewView>(1) }
+        fun runEffect(effect: String) {
+            if (showPreview && preview[0] != null) {
+                if (effect == "replay") preview[0]?.replayInitialization() else preview[0]?.testNotification()
+            } else {
+                fullEffect = effect
+                expanded = true
+            }
+        }
         val selected = str("showcase", "").split(",").filter { it.isNotBlank() }.take(5)
         val version = remember { packageManager.getPackageInfo(packageName, 0).versionName ?: "" }
 
@@ -181,13 +196,13 @@ class MainActivity : ComponentActivity() {
 
         Surface(color = Ink, modifier = Modifier.fillMaxSize()) {
             BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
-                val previewHeight = (maxHeight * .36f).coerceIn(120.dp, 320.dp)
+                val previewHeight = (maxHeight * .20f).coerceIn(72.dp, 148.dp)
                 Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-                    Row(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 12.dp),
+                    Row(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 6.dp),
                         verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text("D O T", fontFamily = FontFamily.Monospace,
-                                fontSize = 27.sp, fontWeight = FontWeight.Bold, color = White)
+                                fontSize = 24.sp, fontWeight = FontWeight.Bold, color = White)
                             Text("LIVE WALLPAPER STUDIO", fontFamily = FontFamily.Monospace,
                                 fontSize = 10.sp, color = Muted, letterSpacing = 1.sp)
                         }
@@ -203,44 +218,56 @@ class MainActivity : ComponentActivity() {
                         reset = false
                     }
                     Spacer(Modifier.height(8.dp))
-                    Card(shape = RoundedCornerShape(24.dp),
+                    Card(shape = RoundedCornerShape(18.dp),
                         colors = CardDefaults.cardColors(containerColor = Panel),
                         border = BorderStroke(1.dp, Line)) {
-                        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 3.dp),
                             verticalAlignment = Alignment.CenterVertically) {
                             Box(Modifier.size(7.dp).background(Cyan, RoundedCornerShape(50)))
                             Spacer(Modifier.width(7.dp))
-                            Text(if (lockProfile) "LOCK PREVIEW" else "HOME PREVIEW", fontFamily = FontFamily.Monospace,
-                                color = Cyan, fontSize = 11.sp)
-                            Spacer(Modifier.weight(1f))
-                            Text(if (bool("dashboard", false)) "02 / WEATHER" else "01 / PRIMARY",
-                                color = Muted, fontFamily = FontFamily.Monospace, fontSize = 10.sp)
+                            Text(if (lockProfile) "Lock preview" else "Home preview",
+                                color = White, fontSize = 15.sp, fontWeight = FontWeight.Medium,
+                                modifier = Modifier.weight(1f))
+                            TextButton(onClick = { togglePreview() }, contentPadding = PaddingValues(horizontal = 8.dp)) {
+                                Text(if (showPreview) "Hide" else "Show", fontSize = 14.sp)
+                            }
+                            TextButton(onClick = { fullEffect = ""; expanded = true },
+                                contentPadding = PaddingValues(horizontal = 8.dp)) {
+                                Text("Expand", fontSize = 14.sp)
+                            }
                         }
-                        key(lockProfile) {
-                            AndroidView(factory = { ctx ->
-                                WallpaperPreviewView(ctx, lockProfile).also { preview[0] = it }
-                            }, modifier = Modifier.fillMaxWidth().height(previewHeight))
-                        }
-                        Row(Modifier.fillMaxWidth().padding(8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            SmallAction("Expand", Modifier.weight(1f)) { expanded = true }
-                            if (!lockProfile) {
-                                SmallAction("Replay", Modifier.weight(1f)) { preview[0]?.replayInitialization() }
-                                SmallAction("Test alert", Modifier.weight(1f)) { preview[0]?.testNotification() }
+                        if (showPreview) {
+                            Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 12.dp, bottom = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                key(lockProfile) {
+                                    AndroidView(factory = { ctx ->
+                                        WallpaperPreviewView(ctx, lockProfile).also { preview[0] = it }
+                                    }, modifier = Modifier.width(112.dp).height(previewHeight))
+                                }
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    Text(if (bool("dashboard", false)) "02 / WEATHER" else "01 / PRIMARY",
+                                        color = Cyan, fontFamily = FontFamily.Monospace, fontSize = 12.sp)
+                                    Text("Live changes", color = Muted, fontSize = 13.sp)
+                                    if (!lockProfile) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        SmallAction("Replay", Modifier.weight(1f)) { runEffect("replay") }
+                                        SmallAction("Alert", Modifier.weight(1f)) { runEffect("alert") }
+                                    }
+                                }
                             }
                         }
                     }
-                    Row(Modifier.fillMaxWidth().padding(vertical = 9.dp),
+                    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp),
                         verticalAlignment = Alignment.CenterVertically) {
-                        Text("Saved automatically", color = Muted, fontSize = 11.sp)
+                        Text("Saved automatically", color = Muted, fontSize = 12.sp)
                         Spacer(Modifier.weight(1f))
-                        Text("v$version", color = Muted, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+                        Text("v$version", color = Muted, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
                     }
                     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         tabs.forEach { label ->
                             FilterChip(selected = tab == label, onClick = { tab = label },
-                                label = { Text(label) }, shape = RoundedCornerShape(50),
+                                label = { Text(label, fontSize = 15.sp) }, modifier = Modifier.heightIn(min = 48.dp), shape = RoundedCornerShape(50),
                                 colors = FilterChipDefaults.filterChipColors(
                                     selectedContainerColor = Red, selectedLabelColor = Ink,
                                     labelColor = Muted))
@@ -419,6 +446,10 @@ class MainActivity : ComponentActivity() {
                                         Range("Corner radius", "photo_radius", 0, 40, 12)
                                         Segments(listOf("Crop", "Fit"), str("photo_fit", "Crop")) { put("photo_fit", it) }
                                         Toggle("Accent border", "photo_border")
+                                        Text("Photo color", color = White, fontSize = 16.sp)
+                                        Segments(listOf("Color", "Black & white"), if (bool("photo_grayscale", false)) "Black & white" else "Color") {
+                                            put("photo_grayscale", it == "Black & white")
+                                        }
                                         SmallAction("Reset to lower right") {
                                             put("photo_x", 272); put("photo_y", 585)
                                             put("photo_width", 128); put("photo_height", 128)
@@ -429,7 +460,7 @@ class MainActivity : ComponentActivity() {
                                     Group("01 / Initialization") {
                                         Toggle("Unlock & layout animation", "boot_animation")
                                         Range("Duration", "boot_ms", 400, 6000, 2400, 200, " ms")
-                                        SmallAction("Replay unlock in preview") { preview[0]?.replayInitialization() }
+                                        SmallAction("Replay unlock in preview") { runEffect("replay") }
                                     }
                                     Group("02 / Notification motion") {
                                         Toggle("Notification animation", "notification_animation")
@@ -437,7 +468,7 @@ class MainActivity : ComponentActivity() {
                                             put("notification_style", it)
                                         }
                                         Range("Duration", "notification_ms", 400, 6000, 2400, 200, " ms")
-                                        SmallAction("Test alert in preview") { preview[0]?.testNotification() }
+                                        SmallAction("Test alert in preview") { runEffect("alert") }
                                     }
                                 }
                                 "Interaction" -> {
@@ -476,7 +507,16 @@ class MainActivity : ComponentActivity() {
                                 fontFamily = FontFamily.Monospace, fontSize = 12.sp)
                             TextButton(onClick = { expanded = false }) { Text("Close") }
                         }
-                        AndroidView(factory = { ctx -> WallpaperPreviewView(ctx, lockProfile).also { full[0] = it } },
+                        AndroidView(factory = { ctx -> WallpaperPreviewView(ctx, lockProfile).also { view ->
+                            full[0] = view
+                            if (fullEffect.isNotEmpty()) {
+                                val effect = fullEffect
+                                view.post {
+                                    if (effect == "replay") view.replayInitialization() else view.testNotification()
+                                    fullEffect = ""
+                                }
+                            }
+                        } },
                             modifier = Modifier.weight(1f).fillMaxWidth())
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             if (!lockProfile) {
@@ -541,8 +581,8 @@ private fun Group(title: String, description: String = "", content: @Composable 
         colors = CardDefaults.cardColors(containerColor = Panel)) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
             Text(title.uppercase(), color = Cyan, fontFamily = FontFamily.Monospace,
-                fontSize = 12.sp, fontWeight = FontWeight.Medium)
-            if (description.isNotEmpty()) Text(description, color = Muted, fontSize = 12.sp)
+                fontSize = 15.sp, fontWeight = FontWeight.Medium)
+            if (description.isNotEmpty()) Text(description, color = Muted, fontSize = 14.sp, lineHeight = 19.sp)
             content()
         }
     }
@@ -550,11 +590,11 @@ private fun Group(title: String, description: String = "", content: @Composable 
 
 @Composable
 private fun SmallAction(title: String, modifier: Modifier = Modifier.fillMaxWidth(), onClick: () -> Unit) {
-    FilledTonalButton(onClick = onClick, modifier = modifier.heightIn(min = 44.dp),
+    FilledTonalButton(onClick = onClick, modifier = modifier.heightIn(min = 48.dp),
         shape = RoundedCornerShape(12.dp),
         colors = ButtonDefaults.filledTonalButtonColors(containerColor = Color(0xFF292B2F), contentColor = White),
         contentPadding = PaddingValues(horizontal = 9.dp, vertical = 8.dp)) {
-        Text(title, fontSize = 12.sp, maxLines = 2)
+        Text(title, fontSize = 14.sp, maxLines = 2)
     }
 }
 
@@ -567,9 +607,9 @@ private fun Segments(options: List<String>, selected: String, onSelect: (String)
             Surface(onClick = { onSelect(option) }, modifier = Modifier.weight(1f),
                 shape = RoundedCornerShape(10.dp), color = if (active) Red else Ink,
                 contentColor = if (active) Ink else Muted) {
-                Box(Modifier.heightIn(min = 44.dp).padding(horizontal = 4.dp),
+                Box(Modifier.heightIn(min = 44.dp).padding(horizontal = 6.dp),
                     contentAlignment = Alignment.Center) {
-                    Text(option, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                    Text(option, fontSize = 14.sp, fontWeight = FontWeight.Medium)
                 }
             }
         }
@@ -578,8 +618,8 @@ private fun Segments(options: List<String>, selected: String, onSelect: (String)
 
 @Composable
 private fun SettingToggle(title: String, checked: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(title, Modifier.weight(1f), color = if (enabled) White else Muted, fontSize = 14.sp)
+    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, Modifier.weight(1f), color = if (enabled) White else Muted, fontSize = 16.sp)
         Switch(checked, onChange, enabled = enabled,
             colors = SwitchDefaults.colors(checkedTrackColor = Red, checkedThumbColor = Ink))
     }
@@ -588,14 +628,29 @@ private fun SettingToggle(title: String, checked: Boolean, enabled: Boolean, onC
 @Composable
 private fun SettingSlider(title: String, value: Int, low: Int, high: Int,
                           step: Int = 1, suffix: String = "", onChange: (Int) -> Unit) {
-    Column {
+    val actual = value.coerceIn(low, high)
+    Column(Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(title, Modifier.weight(1f), fontSize = 14.sp)
-            Text("$value$suffix", color = Cyan, fontFamily = FontFamily.Monospace, fontSize = 13.sp)
+            Text(title, Modifier.weight(1f), fontSize = 16.sp)
+            Text("$actual$suffix", color = Cyan, fontFamily = FontFamily.Monospace,
+                fontSize = 15.sp, fontWeight = FontWeight.Medium)
         }
-        Slider(value = value.coerceIn(low, high).toFloat(),
-            onValueChange = { onChange((low + ((it - low) / step).roundToInt() * step).coerceIn(low, high)) },
-            valueRange = low.toFloat()..high.toFloat())
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = { onChange((actual - step).coerceAtLeast(low)) },
+                enabled = actual > low, modifier = Modifier.size(48.dp),
+                contentPadding = PaddingValues(0.dp), shape = RoundedCornerShape(12.dp)) {
+                Text("−", fontSize = 21.sp)
+            }
+            Slider(value = actual.toFloat(), modifier = Modifier.weight(1f),
+                onValueChange = { onChange((low + ((it - low) / step).roundToInt() * step).coerceIn(low, high)) },
+                valueRange = low.toFloat()..high.toFloat())
+            OutlinedButton(onClick = { onChange((actual + step).coerceAtMost(high)) },
+                enabled = actual < high, modifier = Modifier.size(48.dp),
+                contentPadding = PaddingValues(0.dp), shape = RoundedCornerShape(12.dp)) {
+                Text("+", fontSize = 21.sp)
+            }
+        }
     }
 }
 
