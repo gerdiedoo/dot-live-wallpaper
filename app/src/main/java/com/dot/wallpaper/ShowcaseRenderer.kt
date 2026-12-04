@@ -205,14 +205,13 @@ class ShowcaseRenderer(private val context: Context, private val preview: Boolea
     }
 
     // Hit testing uses the same coordinates as the visible row.
-    fun packageAt(x: Float, y: Float): String? {
+    fun packageAt(x: Float, y: Float, top: Float): String? {
         if (!prefs.getBoolean("show_apps", true)) return null
         val items = packages()
         if (items.isEmpty()) return null
         val width = prefs.getInt("showcase_width", 390).coerceIn(180, 400).toFloat()
-        val top = prefs.getInt("showcase_y", 762).coerceIn(550, 800).toFloat()
         val left = (420f - width) / 2
-        if (x < left || x >= left + width || y !in top..(top + 76f)) return null
+        if (x < left || x >= left + width || y !in top..(top + if (prefs.getBoolean("show_counts", true)) 76f else 54f)) return null
         val slot = width / items.size
         return items.getOrNull(((x - left) / slot).toInt())
     }
@@ -228,13 +227,12 @@ class ShowcaseRenderer(private val context: Context, private val preview: Boolea
         c.drawPath(path, paint); c.restore()
     }
 
-    fun draw(c: Canvas, unlocked: Boolean, white: Int, accent: Int) {
+    fun draw(c: Canvas, unlocked: Boolean, white: Int, accent: Int, top: Float) {
         if (!prefs.getBoolean("show_apps", true)) return
         val packages = packages()
         if (packages.isEmpty()) return
         val now = SystemClock.elapsedRealtime()
         val width = prefs.getInt("showcase_width", 390).coerceIn(180, 400).toFloat()
-        val top = prefs.getInt("showcase_y", 762).coerceIn(550, 800).toFloat()
         val size = prefs.getInt("icon_size", 31).coerceIn(18, 42).toFloat()
         val slot = width / packages.size
         val left = (420f - width) / 2
