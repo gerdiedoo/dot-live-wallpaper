@@ -20,15 +20,16 @@ import java.util.*
 import com.dot.wallpaper.DashboardLayout.Module
 
 /** Shared canvas renderer for the wallpaper service and the in-app editor. */
-class DotRenderer(private val context: Context, private val data: DashboardData, private val preview: Boolean = false) {
-    private val prefs = context.getSharedPreferences("dot", 0)
+class DotRenderer(private val context: Context, private val data: DashboardData, private val preview: Boolean = false, private val lockScreen: Boolean = false) {
+    private val prefs = ScreenProfile.preferences(context, lockScreen)
+    private val sharedPrefs = ScreenProfile.preferences(context, false)
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
     private val showcase = ShowcaseRenderer(context, preview)
     private val red get() = prefs.getInt("accent_color", Color.rgb(190, 62, 67))
     private val cyan get() = prefs.getInt("secondary_color", Color.rgb(90, 174, 194))
     private val white get() = prefs.getInt("text_color", Color.rgb(235, 235, 235))
     private val dim = Color.rgb(53, 53, 53)
-    private fun shown(key: String) = prefs.getBoolean("show_$key", true)
+    private fun shown(key: String) = prefs.getBoolean("show_$key", ScreenProfile.visibleByDefault(key, lockScreen))
     private fun bootDuration() = prefs.getInt("boot_ms", 2400).coerceIn(400, 6000).toLong()
 
     private val codeFont by lazy {
@@ -44,11 +45,12 @@ class DotRenderer(private val context: Context, private val data: DashboardData,
     private var forceAnimation = false
 
     fun replayInitialization() {
+        if (lockScreen) return
         forceAnimation = true
         animationStart = SystemClock.uptimeMillis()
     }
 
-    fun testNotification() = showcase.previewTest()
+    fun testNotification() { if (!lockScreen) showcase.previewTest() }
 
     fun update(active: Boolean) {
         if (!active) return
@@ -58,16 +60,16 @@ class DotRenderer(private val context: Context, private val data: DashboardData,
             animationStart = SystemClock.uptimeMillis()
             forceAnimation = false
         }
-        showcase.update(true)
+        if (!lockScreen) showcase.update(true)
     }
 
     fun animating(): Boolean =
-        ((forceAnimation || prefs.getBoolean("boot_animation", true)) &&
+        !lockScreen && (((forceAnimation || prefs.getBoolean("boot_animation", true)) &&
             animationStart > 0L && SystemClock.uptimeMillis() - animationStart < bootDuration()) ||
-            showcase.animating()
+            showcase.animating())
 
     private fun phase(delay: Float, duration: Float): Float {
-        if (animationStart == 0L || (!forceAnimation && !prefs.getBoolean("boot_animation", true))) return 1f
+        if (lockScreen || animationStart == 0L || (!forceAnimation && !prefs.getBoolean("boot_animation", true))) return 1f
         val elapsed = SystemClock.uptimeMillis() - animationStart
         val x = ((elapsed * 2400f / bootDuration() - delay) / duration).coerceIn(0f, 1f)
         return x * x * (3 - 2 * x)
@@ -92,15 +94,20 @@ class DotRenderer(private val context: Context, private val data: DashboardData,
         c.save()
         c.scale(width / 420f, height / 900f)
         c.save()
-        c.translate(prefs.getInt("rail_x", 0).toFloat(), prefs.getInt("rail_y", 0).toFloat())
         val railScale = railScale()
+        c.translate(ScreenProfile.horizontalOffset(prefs, railScale), prefs.getInt("rail_y", ScreenProfile.verticalOffset(lockScreen)).toFloat())
         c.scale(railScale, railScale, 20f, 42f)
         render(c)
+        if (lockScreen && shown("footer")) {
+            val y = 42f + DashboardLayout.height(layout()) + 14f
+            text(c, "UPTIME: ${SystemClock.elapsedRealtime() / 86400000L} DAYS", 20f, y, 10f, cyan)
+            text(c, Build.MODEL.uppercase(Locale.US), 20f, y + 13f, 10f)
+        }
         c.restore()
-        section(c, 1800f, 0f, 900f) {
+        if (!lockScreen && unlocked) section(c, 1800f, 0f, 900f) {
             showcase.draw(c, unlocked, white, red, showcaseTop())
         }
-        if (shown("footer")) section(c, 1980f, 0f, 900f) {
+        if (!lockScreen && unlocked && shown("footer")) section(c, 1980f, 0f, 900f) {
             val y = showcaseTop() + if (hasAppRow()) {
                 if (prefs.getBoolean("show_counts", true)) 88f else 65f
             } else 12f
@@ -112,11 +119,12 @@ class DotRenderer(private val context: Context, private val data: DashboardData,
         c.restore()
     }
 
-    fun packageAt(x: Float, y: Float) = showcase.packageAt(x, y, showcaseTop())
+    fun packageAt(x: Float, y: Float) = if (lockScreen) null else showcase.packageAt(x, y, showcaseTop())
 
     fun clockAt(x: Float, y: Float): Boolean {
         val scale = railScale()
-        val localX = (x - prefs.getInt("rail_x", 0) - 20f) / scale + 20f
+        if (lockScreen) return false
+        val localX = (x - ScreenProfile.horizontalOffset(prefs, scale) - 20f) / scale + 20f
         val localY = (y - prefs.getInt("rail_y", 0) - 42f) / scale + 42f
         val clock = layout().firstOrNull { it.module == Module.CLOCK || it.module == Module.SMALL_CLOCK } ?: return false
         return localX in 15f..140f && localY in clock.top..(clock.top + clock.height)
@@ -312,7 +320,7 @@ class DotRenderer(private val context: Context, private val data: DashboardData,
                         Module.STEPS -> {
                             data.startSteps()
                             val steps = data.steps()
-                            val goal = prefs.getInt("step_goal", 10000).coerceAtLeast(1000)
+                            val goal = sharedPrefs.getInt("step_goal", 10000).coerceAtLeast(1000)
                             text(c, "STEPS", 20f, 610f)
                             text(c, steps?.let { "$it / $goal" } ?: "NO SENSOR / ACCESS", 20f, 624f, 10f, cyan)
                             dots(c, 631f, ((steps ?: 0L) * 100 / goal).coerceIn(0, 100).toInt(), white, 3)
