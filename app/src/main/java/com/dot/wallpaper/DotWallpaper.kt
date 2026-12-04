@@ -189,9 +189,14 @@ class DotWallpaper: WallpaperService() {
                     return
                 }
             }
-            if ((!dashboard && !shown("clock")) || !prefs.getBoolean("tap_clock", true)) return
-            if (renderer.clockAt(x, y)) {
-                prefs.edit().putBoolean("dashboard", !dashboard).apply()
+            // Weather is its own page; clock toggles information within Primary.
+            if (prefs.getBoolean("tap_weather", true) && renderer.weatherAt(x, y)) {
+                prefs.edit().putBoolean("dashboard", !prefs.getBoolean("dashboard", false)).apply()
+                draw()
+                return
+            }
+            if (prefs.getBoolean("tap_clock", true) && renderer.clockAt(x, y)) {
+                prefs.edit().putBoolean("clock_info", !prefs.getBoolean("clock_info", false)).apply()
                 draw()
             }
         }
