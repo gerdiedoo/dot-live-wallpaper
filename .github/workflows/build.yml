@@ -78,3 +78,5 @@ jobs:
 # Build automatic dashboard reflow
 
 # Build bottom-anchored app showcase defaults
+
+# Build separate lock-screen and home-screen profiles
