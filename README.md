@@ -88,4 +88,4 @@ DOT accepts launcher-generated wallpaper tap commands only, rather than raw touc
 
 ### Automatic module reflow
 
-Hidden dashboard modules no longer reserve vertical space. Remaining modules, app row and device footer move upward in both layouts. In Apps, enable **Keep app row fixed at bottom** to preserve the independently configured row position. The editor uses the same layout and tap bounds as the wallpaper.
+Hidden dashboard modules no longer reserve vertical space. Remaining dashboard modules move upward in both layouts, while the app row and device footer stay anchored at their configured bottom position by default. In Apps, disable **Keep app row fixed at bottom** only if you prefer the app row to move upward as well. The editor uses the same layout and tap bounds as the wallpaper.
