@@ -142,7 +142,7 @@ class MainActivity : ComponentActivity() {
                     try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
                     catch (_: Exception) {}
                 }
-                PhotoSlides.import(this@MainActivity, uris) { files ->
+                PhotoSlides.importPhotos(this@MainActivity, uris) { files ->
                     uris.take(20).forEach { uri ->
                         try { contentResolver.releasePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
                         catch (_: Exception) {}
@@ -276,7 +276,7 @@ class MainActivity : ComponentActivity() {
                                         if (lockProfile) Text("App icons, notification counts and touch actions are always hidden here. Adjust the position to avoid the Android clock.", color = Muted, fontSize = 12.sp)
                                     }
                                     Group("02 / Clock & type") {
-                                        Range("Clock size", "clock_size", 60, 110, 100, 5, "%")
+                                        if (!bool("dashboard", false)) Range("Clock size", "clock_size", 60, 110, 100, 5, "%")
                                         Range("Text size", "font_size", 75, 125, 100, 5, "%")
                                         Toggle("Dot-matrix lettering", "pixel_font")
                                         Toggle("Hollow inactive pixels", "clock_outlines")
@@ -412,8 +412,8 @@ class MainActivity : ComponentActivity() {
                                         Range("Change photo every", "photo_interval", 3, 120, 10, 1, " sec")
                                     }
                                     Group("02 / Size & placement", "Default: lower right, above the app row.") {
-                                        Range("Horizontal position", "photo_x", 0, 372, 272, 2)
-                                        Range("Vertical position", "photo_y", 0, 852, 585, 3)
+                                        Range("Horizontal position", "photo_x", 0, 420 - int("photo_width", 128).coerceIn(48, 320), 272, 1)
+                                        Range("Vertical position", "photo_y", 0, 900 - int("photo_height", 128).coerceIn(48, 350), 585, 1)
                                         Range("Width", "photo_width", 48, 320, 128, 4)
                                         Range("Height", "photo_height", 48, 350, 128, 2)
                                         Range("Corner radius", "photo_radius", 0, 40, 12)
