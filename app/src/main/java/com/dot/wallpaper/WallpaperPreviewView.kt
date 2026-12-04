@@ -9,10 +9,10 @@ import android.graphics.RectF
 import android.view.View
 
 /** A live, non-interactive preview of the actual wallpaper renderer. */
-class WallpaperPreviewView(context: Context) : View(context) {
-    private val prefs = context.getSharedPreferences("dot", 0)
+class WallpaperPreviewView(context: Context, private val lockScreen: Boolean = false) : View(context) {
+    private val prefs = ScreenProfile.preferences(context, lockScreen)
     private val data = DashboardData.shared(context)
-    private val renderer = DotRenderer(context, data, preview = true)
+    private val renderer = DotRenderer(context, data, preview = true, lockScreen = lockScreen)
     private val frame = Paint(Paint.ANTI_ALIAS_FLAG)
     private var acquired = false
 
@@ -81,7 +81,7 @@ class WallpaperPreviewView(context: Context) : View(context) {
         canvas.translate(left, top)
         try {
             renderer.update(true)
-            renderer.draw(canvas, previewWidth, previewHeight, true)
+            renderer.draw(canvas, previewWidth, previewHeight, !lockScreen)
         } finally {
             canvas.restore()
         }
