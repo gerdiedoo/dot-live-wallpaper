@@ -15,6 +15,7 @@ class DotWallpaper: WallpaperService() {
         private val prefs by lazy { getSharedPreferences("dot", 0) }
         private val data by lazy { DashboardData.shared(this@DotWallpaper) }
         private val renderer by lazy { DotRenderer(this@DotWallpaper, data) }
+        private val lockRenderer by lazy { DotRenderer(this@DotWallpaper, data, lockScreen = true) }
         private fun shown(key: String) = prefs.getBoolean("show_$key", true)
         private var visible = false
         private var dashboard = false
@@ -48,6 +49,20 @@ class DotWallpaper: WallpaperService() {
             if (prefs.getBoolean("boot_animation", true)) renderer.replayInitialization()
         }
         private fun unlocked() = !(getSystemService(KEYGUARD_SERVICE) as KeyguardManager).isKeyguardLocked
+        private fun lockDestination(): Boolean {
+            if (isPreview) return false
+            if (Build.VERSION.SDK_INT >= 34) {
+                val flags = wallpaperFlags
+                if (flags and WallpaperManager.FLAG_LOCK != 0 && flags and WallpaperManager.FLAG_SYSTEM == 0) return true
+            }
+            return !unlocked()
+        }
+
+        override fun onWallpaperFlagsChanged(which: Int) {
+            super.onWallpaperFlagsChanged(which)
+            if (visible) handler.post { draw() }
+        }
+
         private val tick = Runnable {
             draw()
         }
@@ -99,15 +114,17 @@ class DotWallpaper: WallpaperService() {
         private fun draw() {
             handler.removeCallbacks(tick)
             val awake = (getSystemService(POWER_SERVICE) as PowerManager).isInteractive
-            val ready = visible && unlocked() && awake
-            renderer.update(ready)
+            val lockedProfile = lockDestination()
+            val activeRenderer = if (lockedProfile) lockRenderer else renderer
+            val ready = visible && awake && !lockedProfile && unlocked()
+            activeRenderer.update(visible && awake)
             dashboard = prefs.getBoolean("dashboard", false)
             var canvas: Canvas? = null
             try {
                 canvas = surfaceHolder.lockCanvas()
                 if (canvas != null) {
                     if (ready && pendingUnlock) beginBoot()
-                    renderer.draw(canvas, w.toFloat(), h.toFloat(), unlocked())
+                    activeRenderer.draw(canvas, w.toFloat(), h.toFloat(), !lockedProfile && unlocked())
                 }
             } catch (error: Exception) {
                 android.util.Log.w("DOT", "Wallpaper frame failed", error)
@@ -117,7 +134,7 @@ class DotWallpaper: WallpaperService() {
                 }
             }
             if (visible && awake) {
-                handler.postDelayed(tick, if (pendingUnlock) 100L else if (renderer.animating()) 16L else 1000L)
+                handler.postDelayed(tick, if (lockedProfile) 250L else if (pendingUnlock) 100L else if (activeRenderer.animating()) 16L else 1000L)
             }
         }
 
@@ -131,7 +148,7 @@ class DotWallpaper: WallpaperService() {
         private fun canInteract(): Boolean {
             val awake = (getSystemService(POWER_SERVICE) as PowerManager).isInteractive
             return prefs.getBoolean("interactive", false) &&
-                !isPreview && visible && awake && unlocked() &&
+                !isPreview && visible && awake && unlocked() && !lockDestination() &&
                 wallpaperZoom <= 0.01f &&
                 SystemClock.uptimeMillis() >= interactionBlockedUntil
         }
