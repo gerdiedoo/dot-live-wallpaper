@@ -77,11 +77,85 @@ class DotRenderer(private val context: Context, private val data: DashboardData,
 
     private fun layout() = DashboardLayout.plan(prefs.getBoolean("dashboard", false), ::shown)
 
-    private fun railScale() = prefs.getInt("rail_scale", 90).coerceIn(55, 100) / 100f
+    private fun railScale() = if (dashboard) prefs.getInt("weather_scale", 90).coerceIn(55, 120) / 100f
+        else prefs.getInt("rail_scale", 90).coerceIn(55, 100) / 100f
+
+    private fun railOffset(): Float = if (dashboard) {
+        val anchor = if (prefs.getString("weather_side", "Right") == "Right") 380f - 160f * railScale() else 0f
+        anchor + prefs.getInt("weather_x", 0)
+    } else ScreenProfile.horizontalOffset(prefs, railScale())
+
+    private fun railY() = prefs.getInt(if (dashboard) "weather_y" else "rail_y", ScreenProfile.verticalOffset(lockScreen))
+
+    private fun weatherCondition(code: Int): String = when (code) {
+        0 -> "CLEAR SKY"
+        1 -> "MAINLY CLEAR"
+        2 -> "PARTLY CLOUDY"
+        3 -> "OVERCAST"
+        45, 48 -> "FOG"
+        51, 53, 55, 56, 57 -> "DRIZZLE"
+        61, 63, 65, 66, 67 -> "RAIN"
+        71, 73, 75, 77, 85, 86 -> "SNOW"
+        80, 81, 82 -> "SHOWERS"
+        95, 96, 99 -> "THUNDERSTORM"
+        else -> "UNAVAILABLE"
+    }
+
+    private fun renderWeather(c: Canvas) {
+        data.refresh()
+        val details = data.weatherDetails()
+        val current = details?.optJSONObject("current")
+        val daily = details?.optJSONObject("daily")
+        fun number(key: String): Double = current?.optDouble(key, Double.NaN) ?: Double.NaN
+        fun dayNumber(key: String, day: Int = 0): Double =
+            daily?.optJSONArray(key)?.optDouble(day, Double.NaN) ?: Double.NaN
+        fun fmtNumber(value: Double, suffix: String = "") =
+            if (value.isFinite()) String.format(Locale.US, "%.0f%s", value, suffix) else "--"
+        fun dayTime(key: String) = daily?.optJSONArray(key)?.optString(0, "")?.substringAfter("T")?.take(5)?.ifBlank { "--" } ?: "--"
+        fun percent(label: String, value: Double, y: Float) {
+            text(c, "$label " + fmtNumber(value, "%"), 20f, y, 12f)
+            dots(c, y + 8f, if (value.isFinite()) value.toInt() else 0, white, 5)
+        }
+        section(c, 0f, 42f, 155f) {
+            text(c, "SECONDARY / WEATHER", 20f, 57f, 10f, cyan)
+            text(c, (details?.optString("place")?.takeIf { it.isNotBlank() }
+                ?: sharedPrefs.getString("city", "").orEmpty().ifBlank { "SET WEATHER CITY" }).uppercase(Locale.US).take(19), 20f, 74f, 10f)
+            text(c, "TEMP " + fmtNumber(number("temperature_2m"), "°C"), 20f, 100f, 17f, white)
+            text(c, "FEELS " + fmtNumber(number("apparent_temperature"), "°C"), 20f, 120f, 13f, red)
+            text(c, fmtNumber(dayNumber("temperature_2m_min"), "°C") + " / " + fmtNumber(dayNumber("temperature_2m_max"), "°C"), 20f, 140f, 12f, cyan)
+        }
+        section(c, 350f, 155f, 258f) {
+            text(c, "CONDITION", 20f, 171f, 10f, cyan)
+            text(c, weatherCondition(number("weather_code").takeIf { it.isFinite() }?.toInt() ?: -1), 20f, 188f, 11f)
+            text(c, "3-DAY FORECAST", 20f, 210f, 10f, cyan)
+            for (i in 0..2) {
+                val label = if (i == 0) "TODAY" else "D+$i"
+                val code = dayNumber("weather_code", i).takeIf { it.isFinite() }?.toInt() ?: -1
+                text(c, "$label " + weatherCondition(code), 20f, 226f + i * 14f, 9f)
+            }
+        }
+        section(c, 650f, 265f, 425f) {
+            percent("RAIN", dayNumber("precipitation_probability_max"), 280f)
+            percent("CLOUD", number("cloud_cover"), 332f)
+            percent("HUMID", number("relative_humidity_2m"), 384f)
+        }
+        section(c, 950f, 425f, 590f) {
+            text(c, "PRESSURE", 20f, 440f, 10f, cyan)
+            text(c, fmtNumber(number("surface_pressure"), " HPA"), 20f, 455f, 12f)
+            text(c, "WIND", 20f, 477f, 10f, cyan)
+            text(c, fmtNumber(number("wind_speed_10m"), " KM/H"), 20f, 492f, 12f)
+            val direction = number("wind_direction_10m")
+            text(c, if (direction.isFinite()) fmtNumber(direction, " DEG") else "--", 20f, 507f, 10f)
+            text(c, "SUNRISE " + dayTime("sunrise"), 20f, 532f, 11f, cyan)
+            text(c, "SUNSET  " + dayTime("sunset"), 20f, 549f, 11f, red)
+            if (details == null) text(c, "WAITING FOR DATA", 20f, 574f, 9f, cyan)
+            if (!lockScreen) text(c, "PRIMARY >", 20f, 574f + if (details == null) 14f else 0f, 10f, white)
+        }
+    }
 
     private fun showcaseTop(): Float {
         val base = prefs.getInt("showcase_y", 762).coerceIn(550, 780).toFloat()
-        if (prefs.getBoolean("pin_app_row", true)) return base
+        if (dashboard || prefs.getBoolean("pin_app_row", true)) return base
         val removed = DashboardLayout.removedHeight(prefs.getBoolean("dashboard", false), ::shown)
         return (base - removed * railScale()).coerceAtLeast(42f)
     }
@@ -95,15 +169,16 @@ class DotRenderer(private val context: Context, private val data: DashboardData,
         c.scale(width / 420f, height / 900f)
         c.save()
         val railScale = railScale()
-        c.translate(ScreenProfile.horizontalOffset(prefs, railScale), prefs.getInt("rail_y", ScreenProfile.verticalOffset(lockScreen)).toFloat())
+        c.translate(railOffset(), railY().toFloat())
         c.scale(railScale, railScale, 20f, 42f)
-        render(c)
+        if (dashboard) renderWeather(c) else render(c)
         if (lockScreen && shown("footer")) {
-            val y = 42f + DashboardLayout.height(layout()) + 14f
+            val y = if (dashboard) 610f else 42f + DashboardLayout.height(layout()) + 14f
             text(c, "UPTIME: ${SystemClock.elapsedRealtime() / 86400000L} DAYS", 20f, y, 10f, cyan)
             text(c, Build.MODEL.uppercase(Locale.US), 20f, y + 13f, 10f)
         }
         c.restore()
+        if (!lockScreen && unlocked || lockScreen) PhotoSlides.draw(context, prefs, c, cyan)
         if (!lockScreen && unlocked) section(c, 1800f, 0f, 900f) {
             showcase.draw(c, unlocked, white, red, showcaseTop())
         }
@@ -124,8 +199,9 @@ class DotRenderer(private val context: Context, private val data: DashboardData,
     fun clockAt(x: Float, y: Float): Boolean {
         val scale = railScale()
         if (lockScreen) return false
-        val localX = (x - ScreenProfile.horizontalOffset(prefs, scale) - 20f) / scale + 20f
-        val localY = (y - prefs.getInt("rail_y", 0) - 42f) / scale + 42f
+        val localX = (x - railOffset() - 20f) / scale + 20f
+        val localY = (y - railY() - 42f) / scale + 42f
+        if (dashboard) return localX in 15f..180f && localY in 42f..595f
         val clock = layout().firstOrNull { it.module == Module.CLOCK || it.module == Module.SMALL_CLOCK } ?: return false
         return localX in 15f..140f && localY in clock.top..(clock.top + clock.height)
     }
