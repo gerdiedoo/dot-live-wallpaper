@@ -26,7 +26,7 @@ internal object PhotoSlides {
 
     private fun folder(context: Context) = File(context.filesDir, "slides").apply { mkdirs() }
 
-    fun import(context: Context, uris: List<Uri>, done: (List<String>) -> Unit) {
+    fun importPhotos(context: Context, uris: List<Uri>, done: (List<String>) -> Unit) {
         val app = context.applicationContext
         executor.execute {
             val result = uris.take(20).mapNotNull { uri ->
