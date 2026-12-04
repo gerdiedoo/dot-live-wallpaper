@@ -83,8 +83,14 @@ class DotRenderer(private val context: Context, private val data: DashboardData,
     private fun railScale() = if (dashboard) prefs.getInt("weather_scale", 90).coerceIn(55, 120) / 100f
         else prefs.getInt("rail_scale", 90).coerceIn(55, 100) / 100f
 
+    // Both panels use an inward-facing text anchor. Do not mirror the glyphs.
+    private fun rightAligned() = if (dashboard) prefs.getString("weather_side", "Right") == "Right"
+        else prefs.getString("rail_side", "Left") == "Right"
+
+    private fun railRightEdge() = if (dashboard) 195f else 180f
+
     private fun railOffset(): Float = if (dashboard) {
-        val anchor = if (prefs.getString("weather_side", "Right") == "Right") 380f - 175f * railScale() else 0f
+        val anchor = if (rightAligned()) 380f - (railRightEdge() - 20f) * railScale() else 0f
         anchor + prefs.getInt("weather_x", 0)
     } else ScreenProfile.horizontalOffset(prefs, railScale())
 
@@ -190,8 +196,9 @@ class DotRenderer(private val context: Context, private val data: DashboardData,
                 if (prefs.getBoolean("show_counts", true)) 88f else 65f
             } else 12f
             val days = SystemClock.elapsedRealtime() / 86400000L
-            text(c, "UPTIME: $days DAYS", 20f, y, 10f, cyan)
-            text(c, Build.MODEL.uppercase(Locale.US), 20f, y + 13f, 10f)
+            val footerX = if (rightAligned()) 400f else 20f
+            text(c, "UPTIME: $days DAYS", footerX, y, 10f, cyan, rightAligned(), alignRail = false)
+            text(c, Build.MODEL.uppercase(Locale.US), footerX, y + 13f, 10f, white, rightAligned(), alignRail = false)
         }
 
         c.restore()
@@ -209,32 +216,42 @@ class DotRenderer(private val context: Context, private val data: DashboardData,
         if (lockScreen || dashboard || !shown("clock")) return false
         val (localX, localY) = localPoint(x, y)
         val clock = layout().firstOrNull { it.module == Module.CLOCK || it.module == Module.SMALL_CLOCK } ?: return false
-        return localX in 15f..160f && localY in clock.top..(clock.top + clock.height)
+        return localX in 15f..(if (rightAligned()) railRightEdge() + 5f else 160f) && localY in clock.top..(clock.top + clock.height)
     }
 
     fun weatherAt(x: Float, y: Float): Boolean {
         if (lockScreen) return false
         val (localX, localY) = localPoint(x, y)
-        if (dashboard) return localX in 15f..190f && localY in 42f..595f
+        if (dashboard) return localX in 15f..(if (rightAligned()) railRightEdge() + 5f else 190f) && localY in 42f..595f
         val weather = layout().firstOrNull { it.module == Module.WEATHER } ?: return false
-        return localX in 15f..180f && localY in weather.top..(weather.top + weather.height)
+        return localX in 15f..(if (rightAligned()) railRightEdge() + 5f else 180f) && localY in weather.top..(weather.top + weather.height)
     }
 
-    // Compact left-hand rail, leaving the launcher area unobstructed.
+    // Align text to the selected rail edge, preserving the normal reading direction.
     private fun text(
         c: Canvas, s: String, x: Float, y: Float,
-        size: Float = 12f, color: Int = white, right: Boolean = false
+        size: Float = 12f, color: Int = white, right: Boolean = false, alignRail: Boolean = true
     ) {
         p.color = color
         p.style = Paint.Style.FILL
         p.typeface = codeFont
-        val scaled = size * prefs.getInt("font_size", 100).coerceIn(75, 125) / 100f
+        var scaled = size * prefs.getInt("font_size", 100).coerceIn(75, 125) / 100f
+        val useRight = right || (alignRail && rightAligned())
+        val anchor = if (alignRail && rightAligned()) railRightEdge() else x
+        val pixel = prefs.getBoolean("pixel_font", true) && DotMatrixFont.supports(s)
         p.textSize = scaled
-        p.textAlign = if (right) Paint.Align.RIGHT else Paint.Align.LEFT
-        if (prefs.getBoolean("pixel_font", true) && DotMatrixFont.supports(s)) {
-            val left = if (right) x - DotMatrixFont.width(s, scaled) else x
+        // Keep long forecasts and city labels inside the right-side rail.
+        if (alignRail && rightAligned()) {
+            val width = if (pixel) DotMatrixFont.width(s, scaled) else p.measureText(s)
+            val available = railRightEdge() - 20f
+            if (width > available) scaled *= available / width
+            p.textSize = scaled
+        }
+        p.textAlign = if (useRight) Paint.Align.RIGHT else Paint.Align.LEFT
+        if (pixel) {
+            val left = if (useRight) anchor - DotMatrixFont.width(s, scaled) else anchor
             DotMatrixFont.draw(c, p, s, left, y, scaled)
-        } else c.drawText(s, x, y, p)
+        } else c.drawText(s, anchor, y, p)
     }
 
     private fun dots(
@@ -244,7 +261,9 @@ class DotRenderer(private val context: Context, private val data: DashboardData,
         val columns = 25
         val count = columns * rows
         for (i in 0 until count) {
-            val x = 20f + (i % columns) * 4.8f
+            val column = i % columns
+            val x = if (rightAligned()) railRightEdge() - 3.5f - column * 4.8f
+                else 20f + column * 4.8f
             val top = y + (i / columns) * 5f
             p.style = Paint.Style.FILL
             p.color = if (i < value.coerceIn(0, 100) * count * progress / 100) color else dim
@@ -273,6 +292,7 @@ class DotRenderer(private val context: Context, private val data: DashboardData,
     private fun digits(c: Canvas, s: String, y: Float, color: Int) {
         c.save()
         val scale = prefs.getInt("clock_size", 100).coerceIn(60, 110) / 100f
+        if (rightAligned()) c.translate(railRightEdge() - 20f - 96f * scale, 0f)
         c.scale(scale, scale, 20f, y)
         val progress = phase(100f + y * 2f, 900f)
         s.forEachIndexed { n, ch ->
