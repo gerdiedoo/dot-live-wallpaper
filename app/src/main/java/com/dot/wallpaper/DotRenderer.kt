@@ -79,7 +79,7 @@ class DotRenderer(private val context: Context, private val data: DashboardData,
 
     private fun showcaseTop(): Float {
         val base = prefs.getInt("showcase_y", 762).coerceIn(550, 780).toFloat()
-        if (prefs.getBoolean("pin_app_row", false)) return base
+        if (prefs.getBoolean("pin_app_row", true)) return base
         val removed = DashboardLayout.removedHeight(prefs.getBoolean("dashboard", false), ::shown)
         return (base - removed * railScale()).coerceAtLeast(42f)
     }
