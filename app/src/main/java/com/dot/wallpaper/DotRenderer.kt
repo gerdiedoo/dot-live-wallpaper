@@ -199,7 +199,11 @@ class DotRenderer(private val context: Context, private val data: DashboardData,
 
     private fun section(c: Canvas, delay: Float, top: Float, bottom: Float, block:()->Unit) {
         val f = phase(delay, 420f)
-        if (f<=0f)return
+        if (f <= 0f) return
+        if (f >= 1f) {
+            block()
+            return
+        }
         c.save()
         c.clipRect(0f, top, 420f, top+(bottom-top)*f)
         block()
