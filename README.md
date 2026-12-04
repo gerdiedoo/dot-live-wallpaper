@@ -85,3 +85,7 @@ Weather: [Open-Meteo](https://open-meteo.com/). Font: [JetBrains Mono](https://g
 ### Wallpaper interaction and Recent Apps
 
 DOT accepts launcher-generated wallpaper tap commands only, rather than raw touch events. Touch actions are also suppressed during wallpaper zoom transitions and while locked or in preview. Some launchers do not send compatible wallpaper tap commands; in that case DOT remains display-only. The in-app interaction settings are unchanged.
+
+### Automatic module reflow
+
+Hidden dashboard modules no longer reserve vertical space. Remaining modules, app row and device footer move upward in both layouts. In Apps, enable **Keep app row fixed at bottom** to preserve the independently configured row position. The editor uses the same layout and tap bounds as the wallpaper.
