@@ -14,7 +14,7 @@ import org.json.JSONArray
 /** Photos stay in private app storage; only explicitly selected images are copied. */
 internal object PhotoSlides {
     private val executor = Executors.newSingleThreadExecutor()
-    private val cache = LruCache<String, Bitmap>(24)
+    private val cache = LruCache<String, Bitmap>(5)
     private val loading = mutableSetOf<String>()
 
     fun names(prefs: SharedPreferences): List<String> = try {
@@ -31,18 +31,27 @@ internal object PhotoSlides {
         executor.execute {
             val result = uris.take(20).mapNotNull { uri ->
                 try {
-                    val source = ImageDecoder.createSource(app.contentResolver, uri)
-                    val bitmap = ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+                    val bitmap = if (android.os.Build.VERSION.SDK_INT >= 28) {
+                        val source = ImageDecoder.createSource(app.contentResolver, uri)
+                        ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
                         val scale = (1024f / maxOf(info.size.width, info.size.height)).coerceAtMost(1f)
                         decoder.setTargetSize((info.size.width * scale).toInt().coerceAtLeast(1),
                             (info.size.height * scale).toInt().coerceAtLeast(1))
                         decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                        }
+                    } else {
+                        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                        app.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+                        var sample = 1
+                        while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 1024) sample *= 2
+                        app.contentResolver.openInputStream(uri)?.use {
+                            BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
+                        } ?: return@mapNotNull null
                     }
                     val name = UUID.randomUUID().toString() + ".jpg"
                     val file = File(folder(app), name)
-                    file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 88, it) }
-                    bitmap.recycle()
-                    name
+                    val saved = try { file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 88, it) } } finally { bitmap.recycle() }
+                    if (saved) name else { file.delete(); null }
                 } catch (_: Exception) { null }
             }
             android.os.Handler(android.os.Looper.getMainLooper()).post { done(result) }
