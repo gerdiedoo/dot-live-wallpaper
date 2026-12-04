@@ -103,8 +103,12 @@ internal object PhotoSlides {
                     else maxOf(width / bitmap.width, height / bitmap.height)
                 val w = bitmap.width * scale
                 val h = bitmap.height * scale
+                if (prefs.getBoolean("photo_grayscale", false)) {
+                    paint.colorFilter = ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(0f) })
+                }
                 c.drawBitmap(bitmap, null, RectF(rect.centerX() - w / 2, rect.centerY() - h / 2,
                     rect.centerX() + w / 2, rect.centerY() + h / 2), paint)
+                paint.colorFilter = null
             }
         } else {
             paint.color = accent
