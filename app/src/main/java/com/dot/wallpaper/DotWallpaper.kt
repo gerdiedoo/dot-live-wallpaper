@@ -189,7 +189,7 @@ class DotWallpaper: WallpaperService() {
                     return
                 }
             }
-            if (!shown("clock") || !prefs.getBoolean("tap_clock", true)) return
+            if ((!dashboard && !shown("clock")) || !prefs.getBoolean("tap_clock", true)) return
             if (renderer.clockAt(x, y)) {
                 prefs.edit().putBoolean("dashboard", !dashboard).apply()
                 draw()
