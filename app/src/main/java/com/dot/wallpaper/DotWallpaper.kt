@@ -173,10 +173,7 @@ class DotWallpaper: WallpaperService() {
                 }
             }
             if (!shown("clock") || !prefs.getBoolean("tap_clock", true)) return
-            val scale = prefs.getInt("rail_scale", 90).coerceIn(55, 100) / 100f
-            val localX = (x - prefs.getInt("rail_x", 0) - 20f) / scale + 20f
-            val localY = (y - prefs.getInt("rail_y", 0) - 42f) / scale + 42f
-            if (localX in 15f..140f && localY in 85f..284f) {
+            if (renderer.clockAt(x, y)) {
                 prefs.edit().putBoolean("dashboard", !dashboard).apply()
                 draw()
             }
