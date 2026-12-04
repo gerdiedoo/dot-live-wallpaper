@@ -61,7 +61,7 @@ class DashboardData(private val context: Context): SensorEventListener {
     fun weather(): String = if (prefs.getString("weather_city","")==prefs.getString("city","") && System.currentTimeMillis()-prefs.getLong("weather_time", 0)<10800000) prefs.getString("weather_temp","--") ?:"--" else"--"
     fun sunset(): String = if (weather()=="--")"--" else prefs.getString("weather_sunset","--") ?:"--"
     fun weatherDetails(): JSONObject? {
-        if (weather() == "--") return null
+        if (weather() == "--" || !prefs.contains("weather_details")) return null
         return try { JSONObject(prefs.getString("weather_details", "{}") ?: "{}") } catch (_: Exception) { null }
     }
 
