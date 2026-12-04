@@ -81,7 +81,7 @@ class DotRenderer(private val context: Context, private val data: DashboardData,
         else prefs.getInt("rail_scale", 90).coerceIn(55, 100) / 100f
 
     private fun railOffset(): Float = if (dashboard) {
-        val anchor = if (prefs.getString("weather_side", "Right") == "Right") 380f - 160f * railScale() else 0f
+        val anchor = if (prefs.getString("weather_side", "Right") == "Right") 380f - 175f * railScale() else 0f
         anchor + prefs.getInt("weather_x", 0)
     } else ScreenProfile.horizontalOffset(prefs, railScale())
 
@@ -135,7 +135,7 @@ class DotRenderer(private val context: Context, private val data: DashboardData,
             }
         }
         section(c, 650f, 265f, 425f) {
-            percent("RAIN", dayNumber("precipitation_probability_max"), 280f)
+            percent("RAIN TODAY", dayNumber("precipitation_probability_max"), 280f)
             percent("CLOUD", number("cloud_cover"), 332f)
             percent("HUMID", number("relative_humidity_2m"), 384f)
         }
@@ -178,7 +178,7 @@ class DotRenderer(private val context: Context, private val data: DashboardData,
             text(c, Build.MODEL.uppercase(Locale.US), 20f, y + 13f, 10f)
         }
         c.restore()
-        if (!lockScreen && unlocked || lockScreen) PhotoSlides.draw(context, prefs, c, cyan)
+        if ((!lockScreen && unlocked) || lockScreen) PhotoSlides.draw(context, prefs, c, cyan)
         if (!lockScreen && unlocked) section(c, 1800f, 0f, 900f) {
             showcase.draw(c, unlocked, white, red, showcaseTop())
         }
