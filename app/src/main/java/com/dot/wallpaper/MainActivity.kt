@@ -255,7 +255,7 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }
                                 "Modules" -> {
-                                    Group("01 / Dashboard modules", "Hidden modules collapse automatically, moving everything below them up.") {
+                                    Group("01 / Dashboard modules", "Hidden dashboard modules collapse automatically. The app row stays at the bottom by default.") {
                                         listOf("clock" to "Clock", "alarm" to "Next alarm",
                                             "battery" to "Battery", "system" to "Sound & screen",
                                             "connection" to "Connection", "weather" to "Weather & sunset",
@@ -307,7 +307,7 @@ class MainActivity : ComponentActivity() {
                                             put("icon_style", it)
                                         }
                                         Range("Icon size", "icon_size", 18, 42, 31)
-                                        Toggle("Keep app row fixed at bottom", "pin_app_row", false)
+                                        Toggle("Keep app row fixed at bottom", "pin_app_row", true)
                                         Range("Row base position", "showcase_y", 550, 780, 762, 2)
                                         Range("Row width", "showcase_width", 180, 400, 390, 10)
                                     }
