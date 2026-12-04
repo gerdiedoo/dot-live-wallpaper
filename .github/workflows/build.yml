@@ -82,3 +82,5 @@ jobs:
 # Build separate lock-screen and home-screen profiles
 
 # Build detailed secondary weather and photo slideshow
+
+# Build compact personalization editor and grayscale photos
