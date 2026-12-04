@@ -92,7 +92,7 @@ class MainActivity : ComponentActivity() {
             "round_dots", "text_color", "accent_color", "secondary_color", "step_goal",
             "showcase_y", "showcase_width", "icon_size", "count_bar", "app_names",
             "boot_animation", "boot_ms", "notification_animation", "notification_style",
-            "notification_ms", "icon_style", "interactive", "tap_clock", "tap_apps")
+            "notification_ms", "icon_style", "interactive", "tap_clock", "tap_apps", "pin_app_row")
         val edit = prefs.edit()
         prefs.all.keys.filter { it.startsWith("show_") || it in keys }.forEach { edit.remove(it) }
         edit.apply()
@@ -255,7 +255,7 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }
                                 "Modules" -> {
-                                    Group("01 / Dashboard modules", "Choose what appears on the wallpaper.") {
+                                    Group("01 / Dashboard modules", "Hidden modules collapse automatically, moving everything below them up.") {
                                         listOf("clock" to "Clock", "alarm" to "Next alarm",
                                             "battery" to "Battery", "system" to "Sound & screen",
                                             "connection" to "Connection", "weather" to "Weather & sunset",
@@ -307,7 +307,8 @@ class MainActivity : ComponentActivity() {
                                             put("icon_style", it)
                                         }
                                         Range("Icon size", "icon_size", 18, 42, 31)
-                                        Range("Row position", "showcase_y", 550, 780, 762, 2)
+                                        Toggle("Keep app row fixed at bottom", "pin_app_row", false)
+                                        Range("Row base position", "showcase_y", 550, 780, 762, 2)
                                         Range("Row width", "showcase_width", 180, 400, 390, 10)
                                     }
                                     Group("02 / Notification display") {
