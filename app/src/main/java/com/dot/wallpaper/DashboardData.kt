@@ -65,6 +65,10 @@ class DashboardData(private val context: Context): SensorEventListener {
         return try { JSONObject(prefs.getString("weather_details", "{}") ?: "{}") } catch (_: Exception) { null }
     }
 
+    /** Time of the last successful fetch, not the forecast model timestamp. */
+    fun weatherUpdatedAt(): Long? =
+        if (weather() == "--") null else prefs.getLong("weather_time", 0).takeIf { it > 0L }
+
     fun refresh() {
         val city = prefs.getString("city","")?.trim().orEmpty()
         if (city.isEmpty() || busy) return
