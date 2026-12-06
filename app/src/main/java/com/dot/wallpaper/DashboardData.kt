@@ -86,7 +86,7 @@ class DashboardData(private val context: Context): SensorEventListener {
                 val place = get("https://geocoding-api.open-meteo.com/v1/search?name=$q&count=1&language=en").getJSONArray("results").getJSONObject(0)
                 val lat = place.getDouble("latitude")
                 val lon = place.getDouble("longitude")
-                val data = get("https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,cloud_cover,surface_pressure,wind_speed_10m,wind_direction_10m,is_day&daily=temperature_2m_max,temperature_2m_min,weather_code,precipitation_probability_max,sunrise,sunset&timezone=auto&forecast_days=3")
+                val data = get("https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,cloud_cover,surface_pressure,wind_speed_10m,wind_direction_10m&daily=temperature_2m_max,temperature_2m_min,weather_code,precipitation_probability_max,sunrise,sunset&timezone=auto&forecast_days=3")
                 val current = data.getJSONObject("current")
                 val daily = data.getJSONObject("daily")
                 val temp = current.getDouble("temperature_2m")
@@ -94,12 +94,6 @@ class DashboardData(private val context: Context): SensorEventListener {
                 val details = JSONObject().put("place", place.optString("name", city))
                     .put("current", current).put("daily", daily)
                     .put("timezone", data.optString("timezone", "UTC"))
-                // An independent service: failure must not suppress the weather forecast.
-                try {
-                    val aq = get("https://air-quality-api.open-meteo.com/v1/air-quality?latitude=$lat&longitude=$lon&current=us_aqi")
-                        .optJSONObject("current")?.optDouble("us_aqi", Double.NaN) ?: Double.NaN
-                    if (aq.isFinite()) details.put("us_aqi", aq)
-                } catch (_: Exception) {}
                 if (prefs.getString("city", "")?.trim() == city) {
                     prefs.edit().putString("weather_city", city)
                         .putString("weather_temp", String.format(Locale.US,"%.0f°C", temp))
