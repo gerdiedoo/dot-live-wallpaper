@@ -16,6 +16,10 @@ import android.net.*
 import android.provider.Settings
 import android.text.TextUtils
 import java.text.SimpleDateFormat
+import java.time.Instant
+import java.time.ZoneId
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
 import java.util.*
 import com.dot.wallpaper.DashboardLayout.Module
 
@@ -29,7 +33,7 @@ class DotRenderer(private val context: Context, private val data: DashboardData,
     private val cyan get() = prefs.getInt("secondary_color", Color.rgb(90, 174, 194))
     private val white get() = prefs.getInt("text_color", Color.rgb(235, 235, 235))
     private val dim = Color.rgb(53, 53, 53)
-    private val weatherEnd = 650f
+    private val weatherEnd = 722f
     private fun shown(key: String) = prefs.getBoolean("show_$key", ScreenProfile.visibleByDefault(key, lockScreen))
     private fun bootDuration() = prefs.getInt("boot_ms", 2400).coerceIn(400, 6000).toLong()
 
@@ -93,7 +97,13 @@ class DotRenderer(private val context: Context, private val data: DashboardData,
     private fun rightAligned() = if (dashboard) prefs.getString("weather_side", "Right") == "Right"
         else prefs.getString("rail_side", "Left") == "Right"
 
-    private fun railRightEdge() = if (dashboard) 195f else 180f
+    // Weather uses the exact width of its 25-column progress grid.
+    // The same rail bounds drive text, solar graph, taps and photo avoidance.
+    private val dotColumns = 25
+    private val dotPitch = 4.8f
+    private val dotSize = 3.5f
+    private val dotGridWidth get() = (dotColumns - 1) * dotPitch + dotSize
+    private fun railRightEdge() = if (dashboard) 20f + dotGridWidth else 180f
 
     private fun railOffset(): Float = if (dashboard) {
         val anchor = if (rightAligned()) 380f - (railRightEdge() - 20f) * railScale() else 0f
@@ -121,55 +131,78 @@ class DotRenderer(private val context: Context, private val data: DashboardData,
         val details = data.weatherDetails()
         val current = details?.optJSONObject("current")
         val daily = details?.optJSONObject("daily")
+        val zone = try { ZoneId.of(details?.optString("timezone", "") ?: "") } catch (_: Exception) { null }
+        val localNow = zone?.let { ZonedDateTime.now(it) }
+        val dates = daily?.optJSONArray("time")
+        val today = if (localNow != null && dates != null) {
+            (0 until dates.length()).firstOrNull { dates.optString(it) == localNow.toLocalDate().toString() } ?: -1
+        } else -1
+        val dateFormat = DateTimeFormatter.ofPattern("dd MMM HH:mm", Locale.US)
+        val updated = data.weatherUpdatedAt()?.let { millis -> zone?.let { Instant.ofEpochMilli(millis).atZone(it) } }
+        fun stamp(value: ZonedDateTime?) = value?.format(dateFormat)?.uppercase(Locale.US) ?: "--"
         fun number(key: String): Double = current?.optDouble(key, Double.NaN) ?: Double.NaN
         fun dayNumber(key: String, day: Int = 0): Double =
-            daily?.optJSONArray(key)?.optDouble(day, Double.NaN) ?: Double.NaN
+            if (today < 0) Double.NaN else daily?.optJSONArray(key)?.optDouble(today + day, Double.NaN) ?: Double.NaN
         fun fmtNumber(value: Double, suffix: String = "") =
             if (value.isFinite()) String.format(Locale.US, "%.0f%s", value, suffix) else "--"
         fun percent(label: String, value: Double, y: Float) {
             text(c, "$label " + fmtNumber(value, "%"), 20f, y, 12f)
             dots(c, y + 8f, if (value.isFinite()) value.toInt() else 0, white, 5)
         }
-        section(c, 0f, 42f, 155f) {
+        section(c, 0f, 42f, 182f) {
             text(c, "SECONDARY / WEATHER", 20f, 57f, 10f, cyan)
             text(c, (details?.optString("place")?.takeIf { it.isNotBlank() }
-                ?: sharedPrefs.getString("city", "").orEmpty().ifBlank { "SET WEATHER CITY" }).uppercase(Locale.US).take(19), 20f, 74f, 10f)
-            text(c, "TEMP " + fmtNumber(number("temperature_2m"), "°C"), 20f, 100f, 17f, white)
-            text(c, "FEELS " + fmtNumber(number("apparent_temperature"), "°C"), 20f, 120f, 13f, red)
-            text(c, fmtNumber(dayNumber("temperature_2m_min"), "°C") + " / " + fmtNumber(dayNumber("temperature_2m_max"), "°C"), 20f, 140f, 12f, cyan)
+                ?: sharedPrefs.getString("city", "").orEmpty().ifBlank { "SET WEATHER CITY" }).uppercase(Locale.US), 20f, 74f, 11f)
+            text(c, stamp(localNow), 20f, 90f, 10f, cyan)
+            text(c, "UPDATED " + stamp(updated), 20f, 105f, 9f, white)
+            text(c, "TEMP " + fmtNumber(number("temperature_2m"), "°C"), 20f, 128f, 17f, white)
+            text(c, "FEELS " + fmtNumber(number("apparent_temperature"), "°C"), 20f, 148f, 13f, red)
+            text(c, "H " + fmtNumber(dayNumber("temperature_2m_max"), "°C") +
+                " / L " + fmtNumber(dayNumber("temperature_2m_min"), "°C"), 20f, 168f, 11f, cyan)
         }
-        section(c, 350f, 155f, 258f) {
-            text(c, "CONDITION", 20f, 171f, 10f, cyan)
-            text(c, weatherCondition(number("weather_code").takeIf { it.isFinite() }?.toInt() ?: -1), 20f, 188f, 11f)
-            text(c, "3-DAY FORECAST", 20f, 210f, 10f, cyan)
+        section(c, 350f, 182f, 302f) {
+            val code = number("weather_code").takeIf { it.isFinite() }?.toInt() ?: -1
+            val iconX = if (rightAligned()) 20f else railRightEdge() - 21f
+            WeatherWidgets.conditionIcon(c, details, code, iconX, 184f, white)
+            text(c, "CONDITION", 20f, 202f, 10f, cyan)
+            text(c, weatherCondition(code), 20f, 220f, 11f)
+            text(c, "3-DAY FORECAST", 20f, 242f, 10f, cyan)
             for (i in 0..2) {
                 val label = if (i == 0) "TODAY" else "D+$i"
-                val code = dayNumber("weather_code", i).takeIf { it.isFinite() }?.toInt() ?: -1
-                text(c, "$label " + weatherCondition(code), 20f, 226f + i * 14f, 9f)
+                val dayCode = dayNumber("weather_code", i).takeIf { it.isFinite() }?.toInt() ?: -1
+                text(c, "$label " + weatherCondition(dayCode), 20f, 258f + i * 14f, 9f)
             }
         }
-        section(c, 650f, 265f, 425f) {
-            percent("RAIN TODAY", dayNumber("precipitation_probability_max"), 280f)
-            percent("CLOUD", number("cloud_cover"), 332f)
-            percent("HUMID", number("relative_humidity_2m"), 384f)
+        section(c, 650f, 302f, 463f) {
+            percent("RAIN TODAY", dayNumber("precipitation_probability_max"), 318f)
+            percent("CLOUD", number("cloud_cover"), 370f)
+            percent("HUMID", number("relative_humidity_2m"), 422f)
         }
-        section(c, 950f, 425f, 470f) {
-            text(c, "PRESSURE", 20f, 440f, 10f, cyan)
-            text(c, fmtNumber(number("surface_pressure"), " HPA"), 20f, 455f, 12f)
+        section(c, 950f, 463f, 507f) {
+            text(c, "PRESSURE", 20f, 478f, 10f, cyan)
+            text(c, fmtNumber(number("surface_pressure"), " HPA"), 20f, 493f, 12f)
         }
-        section(c, 1150f, 470f, 520f) {
-            text(c, "WIND", 20f, 477f, 10f, cyan)
-            text(c, fmtNumber(number("wind_speed_10m"), " KM/H"), 20f, 492f, 12f)
-            text(c, "FROM " + fmtNumber(number("wind_direction_10m"), " DEG"), 20f, 507f, 10f, cyan)
+        section(c, 1150f, 507f, 592f) {
+            val speed = number("wind_speed_10m")
+            val direction = number("wind_direction_10m")
+            val compass = if (direction.isFinite()) {
+                val normalized = ((direction % 360.0) + 360.0) % 360.0
+                arrayOf("N", "NE", "E", "SE", "S", "SW", "W", "NW")[
+                    ((normalized + 22.5) / 45.0).toInt() % 8]
+            } else "--"
+            text(c, "WIND " + fmtNumber(speed, " KM/H"), 20f, 521f, 12f, white)
+            text(c, "FROM " + compass + " / " + fmtNumber(direction, "°"), 20f, 537f, 10f, cyan)
+            // Absolute speed meter, not a percentage of a local maximum.
+            text(c, "METER 0-100 KM/H", 20f, 552f, 9f, cyan)
+            dots(c, 560f, if (speed.isFinite()) speed.coerceIn(0.0, 100.0).toInt() else 0, white, 5)
         }
-        // Replaces the old sunrise/sunset text rows in the existing weather rail.
-        section(c, 1370f, 524f, 596f) {
-            WeatherWidgets.solar(c, details, 20f, 524f, railRightEdge() - 20f, white, cyan, red)
+        section(c, 1370f, 596f, 668f) {
+            WeatherWidgets.solar(c, details, 20f, 596f, railRightEdge() - 20f, white, cyan, red)
         }
-        section(c, 1600f, 600f, weatherEnd) {
-            text(c, "OPEN-METEO", 20f, 613f, 8f, white)
-            if (details == null) text(c, "WAITING FOR DATA", 20f, 626f, 9f, cyan)
-            if (!lockScreen) text(c, "PRIMARY >", 20f, 639f, 10f, white)
+        section(c, 1600f, 672f, weatherEnd) {
+            text(c, "OPEN-METEO", 20f, 685f, 8f, white)
+            if (details == null) text(c, "WAITING FOR DATA", 20f, 698f, 9f, cyan)
+            if (!lockScreen) text(c, "PRIMARY >", 20f, 711f, 10f, white)
         }
     }
 
@@ -275,17 +308,17 @@ class DotRenderer(private val context: Context, private val data: DashboardData,
         c: Canvas, y: Float, value: Int, color: Int, rows: Int = 1
     ) {
         val progress = phase(400f + y * 1.1f, 650f)
-        val columns = 25
+        val columns = dotColumns
         val count = columns * rows
         for (i in 0 until count) {
             val column = i % columns
-            val x = if (rightAligned()) railRightEdge() - 3.5f - column * 4.8f
-                else 20f + column * 4.8f
+            val x = if (rightAligned()) railRightEdge() - dotSize - column * dotPitch
+                else 20f + column * dotPitch
             val top = y + (i / columns) * 5f
             p.style = Paint.Style.FILL
             p.color = if (i < value.coerceIn(0, 100) * count * progress / 100) color else dim
-            if (prefs.getBoolean("round_dots", true)) c.drawCircle(x + 1.7f, top + 1.7f, 1.7f, p)
-            else c.drawRect(x, top, x + 3.5f, top + 3.5f, p)
+            if (prefs.getBoolean("round_dots", true)) c.drawCircle(x + dotSize / 2f, top + dotSize / 2f, dotSize / 2f, p)
+            else c.drawRect(x, top, x + dotSize, top + dotSize, p)
         }
     }
 

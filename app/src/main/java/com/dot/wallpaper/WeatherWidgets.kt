@@ -29,6 +29,32 @@ internal object WeatherWidgets {
         c.drawCircle(x, y, radius, paint)
     }
 
+    /** Inline seven-by-seven condition glyph, with no separate tile background. */
+    fun conditionIcon(c: Canvas, details: JSONObject?, code: Int, x: Float, y: Float, color: Int) {
+        val now = localNow(details)
+        val index = dayIndex(details, now)
+        val rise = solarTime(details, "sunrise", index)
+        val set = solarTime(details, "sunset", index)
+        val night = now != null && rise != null && set != null &&
+            (now.toLocalTime() < rise || now.toLocalTime() >= set)
+        val rows = when (code) {
+            0, 1 -> if (night) listOf("0011000","0110000","1110000","1110000","1111001","0111110","0011100")
+                else listOf("1001001","0101010","0011100","1111111","0011100","0101010","1001001")
+            2 -> listOf("0010010","0111000","0010100","0011110","0111111","1111111","0111110")
+            3 -> listOf("0011100","0111110","1111111","1111111","0111110","0000000","0000000")
+            45, 48 -> listOf("0000000","0111110","0000000","1111111","0000000","0111110","0000000")
+            51,53,55,56,57,61,63,65,66,67,80,81,82 -> listOf("0011100","0111110","1111111","1111111","0000000","0101010","1010100")
+            71,73,75,77,85,86 -> listOf("1001001","0101010","0011100","1111111","0011100","0101010","1001001")
+            95,96,99 -> listOf("0011100","0111110","1111111","1111111","0011000","0001100","0010000")
+            else -> listOf("0111110","0000010","0000100","0001000","0001000","0000000","0001000")
+        }
+        rows.forEachIndexed { row, line ->
+            line.forEachIndexed { column, bit ->
+                if (bit == '1') dot(c, x + 1.5f + column * 3f, y + 1.5f + row * 3f, 1.05f, color)
+            }
+        }
+    }
+
     private fun localNow(details: JSONObject?): ZonedDateTime? = try {
         ZonedDateTime.now(ZoneId.of(details?.optString("timezone", "") ?: ""))
     } catch (_: Exception) { null }
@@ -66,14 +92,14 @@ internal object WeatherWidgets {
         val left = x + 4f
         val span = w - 8f
         val horizon = y + 49f
-        for (i in 0..36) dot(c, left + i * span / 36f, horizon, .65f, dim)
+        for (i in 0..28) dot(c, left + i * span / 28f, horizon, .65f, dim)
         if (rise == null || set == null || now == null) return
         val r = minutes(rise)
         val s = minutes(set)
         if (s <= r || s - r >= 1440f) return
         val t = minutes(now.toLocalTime())
-        for (i in 0..48) {
-            val m = i * 1440f / 48f
+        for (i in 0..36) {
+            val m = i * 1440f / 36f
             dot(c, left + span * m / 1440f, horizon - elevation(m, r, s) * 15f,
                 1.15f, if (m in r..s) white else dim)
         }
