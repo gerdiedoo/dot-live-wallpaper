@@ -93,7 +93,13 @@ class DotRenderer(private val context: Context, private val data: DashboardData,
     private fun rightAligned() = if (dashboard) prefs.getString("weather_side", "Right") == "Right"
         else prefs.getString("rail_side", "Left") == "Right"
 
-    private fun railRightEdge() = if (dashboard) 195f else 180f
+    // Weather uses the exact width of its 25-column progress grid.
+    // The same rail bounds drive text, solar graph, taps and photo avoidance.
+    private val dotColumns = 25
+    private val dotPitch = 4.8f
+    private val dotSize = 3.5f
+    private val dotGridWidth get() = (dotColumns - 1) * dotPitch + dotSize
+    private fun railRightEdge() = if (dashboard) 20f + dotGridWidth else 180f
 
     private fun railOffset(): Float = if (dashboard) {
         val anchor = if (rightAligned()) 380f - (railRightEdge() - 20f) * railScale() else 0f
@@ -275,17 +281,17 @@ class DotRenderer(private val context: Context, private val data: DashboardData,
         c: Canvas, y: Float, value: Int, color: Int, rows: Int = 1
     ) {
         val progress = phase(400f + y * 1.1f, 650f)
-        val columns = 25
+        val columns = dotColumns
         val count = columns * rows
         for (i in 0 until count) {
             val column = i % columns
-            val x = if (rightAligned()) railRightEdge() - 3.5f - column * 4.8f
-                else 20f + column * 4.8f
+            val x = if (rightAligned()) railRightEdge() - dotSize - column * dotPitch
+                else 20f + column * dotPitch
             val top = y + (i / columns) * 5f
             p.style = Paint.Style.FILL
             p.color = if (i < value.coerceIn(0, 100) * count * progress / 100) color else dim
-            if (prefs.getBoolean("round_dots", true)) c.drawCircle(x + 1.7f, top + 1.7f, 1.7f, p)
-            else c.drawRect(x, top, x + 3.5f, top + 3.5f, p)
+            if (prefs.getBoolean("round_dots", true)) c.drawCircle(x + dotSize / 2f, top + dotSize / 2f, dotSize / 2f, p)
+            else c.drawRect(x, top, x + dotSize, top + dotSize, p)
         }
     }
 
