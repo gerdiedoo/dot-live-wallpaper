@@ -80,8 +80,13 @@ class DotRenderer(private val context: Context, private val data: DashboardData,
 
     private fun layout() = DashboardLayout.plan(clockInfo, ::shown)
 
-    private fun railScale() = if (dashboard) prefs.getInt("weather_scale", 90).coerceIn(55, 120) / 100f
-        else prefs.getInt("rail_scale", 90).coerceIn(55, 100) / 100f
+    private fun railScale(): Float {
+        if (!dashboard) return prefs.getInt("rail_scale", 90).coerceIn(55, 100) / 100f
+        val requested = prefs.getInt("weather_scale", 90).coerceIn(55, 120) / 100f
+        val bottom = if (lockScreen) 850f else prefs.getInt("showcase_y", 762).coerceIn(550, 780).toFloat() - 12f
+        val end = if (lockScreen && shown("footer")) 766f else 728f
+        return minOf(requested, ((bottom - 42f - railY()) / (end - 42f)).coerceAtLeast(.10f))
+    }
 
     // Both panels use an inward-facing text anchor. Do not mirror the glyphs.
     private fun rightAligned() = if (dashboard) prefs.getString("weather_side", "Right") == "Right"
@@ -148,17 +153,22 @@ class DotRenderer(private val context: Context, private val data: DashboardData,
             percent("CLOUD", number("cloud_cover"), 332f)
             percent("HUMID", number("relative_humidity_2m"), 384f)
         }
-        section(c, 950f, 425f, 590f) {
+        section(c, 950f, 425f, 470f) {
             text(c, "PRESSURE", 20f, 440f, 10f, cyan)
             text(c, fmtNumber(number("surface_pressure"), " HPA"), 20f, 455f, 12f)
-            text(c, "WIND", 20f, 477f, 10f, cyan)
-            text(c, fmtNumber(number("wind_speed_10m"), " KM/H"), 20f, 492f, 12f)
+        }
+        section(c, 1150f, 472f, 548f) {
+            WeatherWidgets.solar(c, details, 20f, 472f, 175f, white, cyan, red)
+        }
+        section(c, 1370f, 554f, 666f) {
+            WeatherWidgets.indicators(c, details, 20f, 554f, 175f, white, cyan, red)
+        }
+        section(c, 1600f, 672f, 728f) {
             val direction = number("wind_direction_10m")
-            text(c, if (direction.isFinite()) fmtNumber(direction, " DEG") else "--", 20f, 507f, 10f)
-            text(c, "SUNRISE " + dayTime("sunrise"), 20f, 532f, 11f, cyan)
-            text(c, "SUNSET  " + dayTime("sunset"), 20f, 549f, 11f, red)
-            if (details == null) text(c, "WAITING FOR DATA", 20f, 574f, 9f, cyan)
-            if (!lockScreen) text(c, "PRIMARY >", 20f, 574f + if (details == null) 14f else 0f, 10f, white)
+            text(c, "WIND FROM " + fmtNumber(direction, " DEG"), 20f, 685f, 10f, cyan)
+            text(c, "OPEN-METEO / CAMS", 20f, 698f, 8f, white)
+            if (details == null) text(c, "WAITING FOR DATA", 20f, 711f, 9f, cyan)
+            if (!lockScreen) text(c, "PRIMARY >", 20f, 723f, 10f, white)
         }
     }
 
@@ -182,12 +192,18 @@ class DotRenderer(private val context: Context, private val data: DashboardData,
         c.scale(railScale, railScale, 20f, 42f)
         if (dashboard) renderWeather(c) else render(c)
         if (lockScreen && shown("footer")) {
-            val y = if (dashboard) 610f else 42f + DashboardLayout.height(layout()) + 14f
+            val y = if (dashboard) 744f else 42f + DashboardLayout.height(layout()) + 14f
             text(c, "UPTIME: ${SystemClock.elapsedRealtime() / 86400000L} DAYS", 20f, y, 10f, cyan)
             text(c, Build.MODEL.uppercase(Locale.US), 20f, y + 13f, 10f)
         }
         c.restore()
-        if ((!lockScreen && unlocked) || lockScreen) PhotoSlides.draw(context, prefs, c, cyan)
+        if ((!lockScreen && unlocked) || lockScreen) {
+            val scale = railScale()
+            val railLeft = railOffset() + 20f
+            val railRight = railLeft + (railRightEdge() - 20f) * scale
+            val photoBottom = if (lockScreen) 870f else showcaseTop() - 10f
+            PhotoSlides.draw(context, prefs, c, cyan, rightAligned(), railLeft, railRight, photoBottom)
+        }
         if (!lockScreen && unlocked) section(c, 1800f, 0f, 900f) {
             showcase.draw(c, unlocked, white, red, showcaseTop())
         }
@@ -222,7 +238,7 @@ class DotRenderer(private val context: Context, private val data: DashboardData,
     fun weatherAt(x: Float, y: Float): Boolean {
         if (lockScreen) return false
         val (localX, localY) = localPoint(x, y)
-        if (dashboard) return localX in 15f..(if (rightAligned()) railRightEdge() + 5f else 190f) && localY in 42f..595f
+        if (dashboard) return localX in 15f..(railRightEdge() + 5f) && localY in 42f..728f
         val weather = layout().firstOrNull { it.module == Module.WEATHER } ?: return false
         return localX in 15f..(if (rightAligned()) railRightEdge() + 5f else 180f) && localY in weather.top..(weather.top + weather.height)
     }
@@ -241,7 +257,7 @@ class DotRenderer(private val context: Context, private val data: DashboardData,
         val pixel = prefs.getBoolean("pixel_font", true) && DotMatrixFont.supports(s)
         p.textSize = scaled
         // Keep long forecasts and city labels inside the right-side rail.
-        if (alignRail && rightAligned()) {
+        if (alignRail) {
             val width = if (pixel) DotMatrixFont.width(s, scaled) else p.measureText(s)
             val available = railRightEdge() - 20f
             if (width > available) scaled *= available / width
