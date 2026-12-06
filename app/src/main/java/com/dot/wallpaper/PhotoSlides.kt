@@ -78,13 +78,34 @@ internal object PhotoSlides {
         return null
     }
 
-    fun draw(context: Context, prefs: SharedPreferences, c: Canvas, accent: Int) {
+    fun draw(context: Context, prefs: SharedPreferences, c: Canvas, accent: Int,
+             railOnRight: Boolean, railLeft: Float, railRight: Float, bottom: Float) {
         if (!prefs.getBoolean("photo_enabled", false)) return
         val photos = names(prefs)
-        val width = prefs.getInt("photo_width", 128).coerceIn(48, 320).toFloat()
-        val height = prefs.getInt("photo_height", 128).coerceIn(48, 350).toFloat()
-        val x = (prefs.getInt("photo_x", 272).toFloat()).coerceIn(0f, 420f - width)
-        val y = (prefs.getInt("photo_y", 585).toFloat()).coerceIn(0f, 900f - height)
+        val requestedWidth = prefs.getInt("photo_width", 128).coerceIn(48, 320).toFloat()
+        val requestedHeight = prefs.getInt("photo_height", 128).coerceIn(48, 350).toFloat()
+        val automatic = prefs.getBoolean("photo_auto_side", true)
+        val width: Float
+        val height: Float
+        val x: Float
+        val y: Float
+        if (automatic) {
+            val left = if (railOnRight) 20f else maxOf(20f, railRight + 12f)
+            val right = if (railOnRight) minOf(400f, railLeft - 12f) else 400f
+            val available = right - left
+            val lowerEdge = bottom.coerceAtMost(880f)
+            if (available < 24f || lowerEdge < 64f) return
+            val scale = minOf(1f, available / requestedWidth, (lowerEdge - 42f) / requestedHeight)
+            width = requestedWidth * scale
+            height = requestedHeight * scale
+            x = if (railOnRight) left else right - width
+            y = prefs.getInt("photo_y", 585).toFloat().coerceIn(42f, lowerEdge - height)
+        } else {
+            width = requestedWidth
+            height = requestedHeight
+            x = prefs.getInt("photo_x", 272).toFloat().coerceIn(0f, 420f - width)
+            y = prefs.getInt("photo_y", 585).toFloat().coerceIn(0f, 900f - height)
+        }
         val rect = RectF(x, y, x + width, y + height)
         val radius = prefs.getInt("photo_radius", 12).coerceIn(0, 40).toFloat()
         val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
