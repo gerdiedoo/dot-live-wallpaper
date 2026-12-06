@@ -96,7 +96,7 @@ class MainActivity : ComponentActivity() {
             "showcase_y", "showcase_width", "icon_size", "count_bar", "app_names",
             "boot_animation", "boot_ms", "notification_animation", "notification_style",
             "notification_ms", "icon_style", "interactive", "tap_clock", "tap_apps", "pin_app_row", "rail_side", "weather_side", "weather_scale", "weather_x", "weather_y",
-            "photo_enabled", "photo_x", "photo_y", "photo_width", "photo_height", "photo_radius", "photo_interval", "photo_fit", "photo_border", "photo_grayscale")
+            "photo_enabled", "photo_x", "photo_y", "photo_width", "photo_height", "photo_radius", "photo_interval", "photo_fit", "photo_border", "photo_grayscale", "photo_auto_side")
         val edit = prefs.edit()
         prefs.all.keys.filter { it.startsWith("show_") || it in keys }.forEach { edit.remove(it) }
         edit.apply()
@@ -444,8 +444,10 @@ class MainActivity : ComponentActivity() {
                                         if (lockProfile) Text("Photos selected for this profile are visible while your phone is locked. Use only photos you want displayed publicly.", color = Muted, fontSize = 12.sp)
                                         Range("Change photo every", "photo_interval", 3, 120, 10, 1, " sec")
                                     }
-                                    Group("02 / Size & placement", "Default: lower right, above the app row.") {
-                                        Range("Horizontal position", "photo_x", 0, 420 - int("photo_width", 128).coerceIn(48, 320), 272, 1)
+                                    Group("02 / Size & placement", "Auto placement keeps photos on the opposite side of the active dashboard.") {
+                                        Toggle("Automatically switch photo side", "photo_auto_side")
+                                        if (!bool("photo_auto_side", true)) Range("Horizontal position", "photo_x", 0, 420 - int("photo_width", 128).coerceIn(48, 320), 272, 1)
+                                        else Text("Photo size is reduced if necessary to fit beside the dashboard. Turn off auto placement for manual positioning.", color = Muted, fontSize = 13.sp)
                                         Range("Vertical position", "photo_y", 0, 900 - int("photo_height", 128).coerceIn(48, 350), 585, 1)
                                         Range("Width", "photo_width", 48, 320, 128, 4)
                                         Range("Height", "photo_height", 48, 350, 128, 2)
@@ -456,7 +458,8 @@ class MainActivity : ComponentActivity() {
                                         Segments(listOf("Color", "Black & white"), if (bool("photo_grayscale", false)) "Black & white" else "Color") {
                                             put("photo_grayscale", it == "Black & white")
                                         }
-                                        SmallAction("Reset to lower right") {
+                                        SmallAction("Reset photo placement") {
+                                            put("photo_auto_side", true)
                                             put("photo_x", 272); put("photo_y", 585)
                                             put("photo_width", 128); put("photo_height", 128)
                                         }
