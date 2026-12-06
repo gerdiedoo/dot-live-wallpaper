@@ -90,3 +90,5 @@ jobs:
 # Build true right-aligned dashboard contents
 
 # Build dot solar weather widgets and adaptive slideshow placement
+
+# Requested release: inline solar indicator without extra tiles
