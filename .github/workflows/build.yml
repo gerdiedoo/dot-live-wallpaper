@@ -88,3 +88,5 @@ jobs:
 # Build separate primary clock and weather tap navigation
 
 # Build true right-aligned dashboard contents
+
+# Build dot solar weather widgets and adaptive slideshow placement
