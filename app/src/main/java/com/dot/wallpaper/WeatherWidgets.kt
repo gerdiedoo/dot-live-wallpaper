@@ -66,14 +66,14 @@ internal object WeatherWidgets {
         val left = x + 4f
         val span = w - 8f
         val horizon = y + 49f
-        for (i in 0..36) dot(c, left + i * span / 36f, horizon, .65f, dim)
+        for (i in 0..28) dot(c, left + i * span / 28f, horizon, .65f, dim)
         if (rise == null || set == null || now == null) return
         val r = minutes(rise)
         val s = minutes(set)
         if (s <= r || s - r >= 1440f) return
         val t = minutes(now.toLocalTime())
-        for (i in 0..48) {
-            val m = i * 1440f / 48f
+        for (i in 0..36) {
+            val m = i * 1440f / 36f
             dot(c, left + span * m / 1440f, horizon - elevation(m, r, s) * 15f,
                 1.15f, if (m in r..s) white else dim)
         }
