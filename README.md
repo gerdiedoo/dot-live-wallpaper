@@ -111,3 +111,9 @@ Clock / Information and Weather navigation have independent switches under Inter
 ### True left/right alignment
 
 Selecting Right aligns the text, clock and dot grids to a common right edge, rather than simply translating a left-aligned panel. Progress grids fill from the right in this mode. Text remains readable in its normal order, and the primary and weather sides remain independent in each profile. App icons and photos retain their own positions.
+
+### Dot weather indicators and automatic photo placement
+
+The secondary weather page includes a dotted 24-hour schematic sunrise/sunset curve with a red marker at the configured city's current local time. Sunrise and sunset are real forecast times; the curve is a visual approximation, not measured solar elevation. Compact tiles show wind-from direction and speed, temperature, today's maximum rain probability, day/night and modeled US AQI. Forecast data: Open-Meteo; air quality: CAMS ENSEMBLE via Open-Meteo (https://open-meteo.com/en/docs/air-quality-api). Missing values display dashes. The secondary scale is limited as necessary to fit above the app row.
+
+Photos → Automatically switch photo side is enabled by default. The slideshow moves opposite the active dashboard, including when switching between Primary and Weather, and independently for Home and Lock. It fits available horizontal space and stays above the app row. In extreme offset configurations with no space, the photo is hidden rather than overlapping. Disable auto placement to restore manual X positioning. Saved size, crop, interval and grayscale settings remain unchanged.
