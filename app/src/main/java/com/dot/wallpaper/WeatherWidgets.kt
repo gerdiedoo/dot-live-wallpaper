@@ -1,6 +1,7 @@
 package com.dot.wallpaper
 
 import android.graphics.*
+import android.os.SystemClock
 import org.json.JSONObject
 import java.time.LocalTime
 import java.time.ZoneId
@@ -29,8 +30,11 @@ internal object WeatherWidgets {
         c.drawCircle(x, y, radius, paint)
     }
 
-    /** Inline seven-by-seven condition glyph, with no separate tile background. */
-    fun conditionIcon(c: Canvas, details: JSONObject?, code: Int, x: Float, y: Float, color: Int) {
+    const val conditionIconSize = 21f
+
+    /** Inline condition glyph with a fixed, optically centered bounding box. */
+    fun conditionIcon(c: Canvas, details: JSONObject?, code: Int, x: Float, y: Float, color: Int,
+                      animate: Boolean = true) {
         val now = localNow(details)
         val index = dayIndex(details, now)
         val rise = solarTime(details, "sunrise", index)
@@ -48,10 +52,33 @@ internal object WeatherWidgets {
             95,96,99 -> listOf("0011100","0111110","1111111","1111111","0011000","0001100","0010000")
             else -> listOf("0111110","0000010","0000100","0001000","0001000","0000000","0001000")
         }
-        rows.forEachIndexed { row, line ->
-            line.forEachIndexed { column, bit ->
-                if (bit == '1') dot(c, x + 1.5f + column * 3f, y + 1.5f + row * 3f, 1.05f, color)
+        // Center only the occupied rows and columns, so clouds/fog don't look top-aligned.
+        val cells = rows.flatMapIndexed { row, line ->
+            line.mapIndexedNotNull { col, bit -> if (bit == '1') Pair(col, row) else null }
+        }
+        if (cells.isEmpty()) return
+        val cx = (cells.minOf { it.first } + cells.maxOf { it.first }) / 2f
+        val cy = (cells.minOf { it.second } + cells.maxOf { it.second }) / 2f
+        val phase = (SystemClock.uptimeMillis() % 4000L) / 4000.0 * 2.0 * PI
+        val raining = code in setOf(51,53,55,56,57,61,63,65,66,67,80,81,82)
+        val clear = code == 0 || code == 1
+        for ((col, row) in cells) {
+            // Pulse only selected dots. No translation, rotation or changing bounds.
+            val moving = when {
+                raining -> row >= 5
+                clear && night -> col >= 4
+                clear -> col == 0 || col == 6 || row == 0 || row == 6
+                code in 95..99 -> row >= 4
+                code == 45 || code == 48 -> row == 3
+                code in setOf(2,3,71,73,75,77,85,86) -> (row + col) % 3 == 0
+                else -> false
             }
+            val offset = if (raining) row * .7 + col * .25 else (col + row) * .12
+            val intensity = if (animate && moving) .76 + .24 * (1.0 + sin(phase - offset)) / 2.0 else 1.0
+            val shade = Color.argb((Color.alpha(color) * intensity).roundToInt().coerceIn(0, 255),
+                Color.red(color), Color.green(color), Color.blue(color))
+            dot(c, x + conditionIconSize / 2f + (col - cx) * 3f,
+                y + conditionIconSize / 2f + (row - cy) * 3f, 1.05f, shade)
         }
     }
 
