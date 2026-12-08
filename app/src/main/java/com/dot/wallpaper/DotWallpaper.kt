@@ -76,11 +76,6 @@ class DotWallpaper: WallpaperService() {
         private fun destinationFlags(): Int =
             if (Build.VERSION.SDK_INT >= 34) wallpaperFlags else 0
 
-        private fun lockOnlyDestination(): Boolean {
-            val flags = destinationFlags()
-            return flags and WallpaperManager.FLAG_LOCK != 0 && flags and WallpaperManager.FLAG_SYSTEM == 0
-        }
-
         private fun frameFor(awake: Boolean): Frame {
             if (isPreview) return Frame.HOME
             val flags = destinationFlags()
@@ -98,8 +93,8 @@ class DotWallpaper: WallpaperService() {
                 pendingUnlock = true
             } else if (awaitingUnlock) {
                 if (unlockedSince < 0L) unlockedSince = now
-                // Confirm the keyguard is gone; fallback covers swipe/no-lock and
-                // launchers that do not deliver USER_PRESENT to this engine.
+                // Require a stable unlocked interval even after USER_PRESENT;
+                // the broadcast can precede the end of the keyguard transition.
                 if (now - unlockedSince >= 900L) {
                     awaitingUnlock = false
                     unlockedSince = -1L
@@ -199,7 +194,7 @@ class DotWallpaper: WallpaperService() {
                     try { surfaceHolder.unlockCanvasAndPost(it) } catch (_: Exception) {}
                 }
             }
-            if (visible && awake && !(lockOnlyDestination() && frame == Frame.BLACK)) {
+            if (visible && awake) {
                 val delay = when {
                     frame != Frame.HOME && awaitingUnlock && unlockedSince >= 0L -> 100L
                     frame != Frame.HOME -> 100L
