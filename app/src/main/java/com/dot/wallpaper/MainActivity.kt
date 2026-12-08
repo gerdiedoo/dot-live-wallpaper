@@ -95,7 +95,7 @@ class MainActivity : ComponentActivity() {
             "round_dots", "text_color", "accent_color", "secondary_color", "step_goal",
             "showcase_y", "showcase_width", "icon_size", "count_bar", "app_names",
             "boot_animation", "boot_ms", "notification_animation", "notification_style",
-            "notification_ms", "icon_style", "interactive", "tap_clock", "tap_apps", "pin_app_row", "rail_side", "weather_side", "weather_scale", "weather_x", "weather_y",
+            "notification_ms", "icon_style", "interactive", "tap_clock", "tap_apps", "pin_app_row", "rail_side", "weather_side", "weather_scale", "weather_x", "weather_y", "weather_icon_animation",
             "photo_enabled", "photo_x", "photo_y", "photo_width", "photo_height", "photo_radius", "photo_interval", "photo_fit", "photo_border", "photo_grayscale", "photo_auto_side")
         val edit = prefs.edit()
         prefs.all.keys.filter { it.startsWith("show_") || it in keys }.forEach { edit.remove(it) }
@@ -305,6 +305,7 @@ class MainActivity : ComponentActivity() {
                                         Range("Horizontal offset", xKey, -260, 260, 0, 5)
                                         Range("Vertical offset", yKey, -20, if (lockProfile) 350 else 220,
                                             ScreenProfile.verticalOffset(lockProfile), 5)
+                                        if (weatherMode) Toggle("Subtle weather icon animation", "weather_icon_animation")
                                         if (weatherMode) Text("Tap the weather dashboard to return to your previous Primary view. Set the weather city in Home screen → Modules.", color = Muted, fontSize = 12.sp)
                                         if (lockProfile) Text("App icons, notification counts and touch actions are always hidden here. Adjust the position to avoid the Android clock.", color = Muted, fontSize = 12.sp)
                                     }
