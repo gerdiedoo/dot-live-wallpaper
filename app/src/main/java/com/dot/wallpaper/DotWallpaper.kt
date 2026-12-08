@@ -134,7 +134,7 @@ class DotWallpaper: WallpaperService() {
                 }
             }
             if (visible && awake) {
-                handler.postDelayed(tick, if (lockedProfile) 250L else if (pendingUnlock) 100L else if (activeRenderer.animating()) 16L else 1000L)
+                handler.postDelayed(tick, if (lockedProfile) 250L else if (pendingUnlock) 100L else if (activeRenderer.animating()) 16L else activeRenderer.idleFrameDelay())
             }
         }
 
