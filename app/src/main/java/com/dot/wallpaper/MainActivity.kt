@@ -173,6 +173,7 @@ class MainActivity : ComponentActivity() {
             editorPrefs.edit().putBoolean("show_preview", showPreview).apply()
         }
         var reset by rememberSaveable { mutableStateOf(false) }
+        var applyDialog by rememberSaveable { mutableStateOf(false) }
         val preview = remember { arrayOfNulls<WallpaperPreviewView>(1) }
         fun runEffect(effect: String) {
             if (showPreview && preview[0] != null) {
@@ -206,7 +207,7 @@ class MainActivity : ComponentActivity() {
                             Text("LIVE WALLPAPER STUDIO", fontFamily = FontFamily.Monospace,
                                 fontSize = 10.sp, color = Muted, letterSpacing = 1.sp)
                         }
-                        Button(onClick = { applyWallpaper() }, shape = RoundedCornerShape(50)) {
+                        Button(onClick = { applyDialog = true }, shape = RoundedCornerShape(50)) {
                             Text("Apply", fontWeight = FontWeight.SemiBold)
                         }
                     }
@@ -317,7 +318,11 @@ class MainActivity : ComponentActivity() {
                                         Toggle("Round clock pixels", "round_clock", false)
                                         Toggle("Round progress dots", "round_dots")
                                     }
-                                    if (lockProfile) Group("03 / Lock screen reset") {
+                                    if (lockProfile) Group("03 / Lock screen destination", "Android controls which wallpaper is installed. This setting only controls DOT when Android shares the same live wallpaper between both screens.") {
+                                        Toggle("Show DOT on shared lock screen", "shared_lock_enabled", false)
+                                        Text("Off: DOT hides its content on a shared lock screen. A separately applied lock-only DOT wallpaper still uses this profile.", color = Muted, fontSize = 12.sp)
+                                    }
+                                    if (lockProfile) Group("04 / Lock screen reset") {
                                         SmallAction("Reset lock screen appearance") { reset = true }
                                     }
                                 }
@@ -571,6 +576,31 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+        if (applyDialog) {
+            AlertDialog(onDismissRequest = { applyDialog = false },
+                title = { Text("Choose DOT destination") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text("Choose how DOT behaves when Android shares a wallpaper between screens. Then select the matching destination in Android's wallpaper picker.")
+                        Text("Home only keeps DOT content hidden on a shared lock screen. Home + lock enables your separate lock profile.", color = Muted, fontSize = 13.sp)
+                        SmallAction("Home only") {
+                            ScreenProfile.preferences(this@MainActivity, true).edit()
+                                .putBoolean("shared_lock_enabled", false).apply()
+                            applyDialog = false
+                            applyWallpaper()
+                        }
+                        SmallAction("Home + lock screen") {
+                            ScreenProfile.preferences(this@MainActivity, true).edit()
+                                .putBoolean("shared_lock_enabled", true).apply()
+                            applyDialog = false
+                            applyWallpaper()
+                        }
+                        Text("The shared-lock preference is saved when you choose an option, even if you cancel the system picker. Use the lock-screen Layout settings to change it.", color = Muted, fontSize = 12.sp)
+                    }
+                },
+                confirmButton = { TextButton(onClick = { applyDialog = false }) { Text("Cancel") } })
+        }
+
         if (reset) {
             AlertDialog(onDismissRequest = { reset = false }, title = { Text("Reset appearance?") },
                 text = { Text(if (lockProfile) "Only lock-screen appearance will be reset." else "Your selected apps and weather city will be kept.") },
