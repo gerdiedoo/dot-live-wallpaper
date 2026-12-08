@@ -100,3 +100,5 @@ jobs:
 # Requested release: separate home and lock destinations and guarded unlock
 
 # Requested release: prevent lock screen profile leakage on wake
+
+# Requested release: responsive guarded unlock animation
