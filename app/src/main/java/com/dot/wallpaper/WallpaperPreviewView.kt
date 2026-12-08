@@ -90,6 +90,6 @@ class WallpaperPreviewView(context: Context, private val lockScreen: Boolean = f
         frame.strokeWidth = metrics.density
         canvas.drawRoundRect(bounds, 5f, 5f, frame)
         if (renderer.animating()) postInvalidateOnAnimation()
-        else postInvalidateDelayed(1000L)
+        else postInvalidateDelayed(renderer.idleFrameDelay())
     }
 }
