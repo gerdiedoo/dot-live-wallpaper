@@ -89,13 +89,13 @@ class DotWallpaper: WallpaperService() {
             if (!awake || lockedNow()) {
                 awaitingUnlock = true
                 unlockedSince = -1L
-                userPresent = false
+                if (!awake) userPresent = false
                 pendingUnlock = true
             } else if (awaitingUnlock) {
                 if (unlockedSince < 0L) unlockedSince = now
-                // Require a stable unlocked interval even after USER_PRESENT;
-                // the broadcast can precede the end of the keyguard transition.
-                if (now - unlockedSince >= 900L) {
+                // USER_PRESENT is useful only after both keyguard checks are clear.
+                // Without that signal, require a brief stable unlocked interval.
+                if (userPresent || now - unlockedSince >= 120L) {
                     awaitingUnlock = false
                     unlockedSince = -1L
                     userPresent = false
@@ -196,7 +196,7 @@ class DotWallpaper: WallpaperService() {
             }
             if (visible && awake) {
                 val delay = when {
-                    frame != Frame.HOME && awaitingUnlock && unlockedSince >= 0L -> 100L
+                    frame != Frame.HOME && awaitingUnlock && (userPresent || unlockedSince >= 0L) -> 32L
                     frame != Frame.HOME -> 100L
                     activeRenderer?.animating() == true -> 16L
                     else -> activeRenderer?.idleFrameDelay() ?: 1000L
