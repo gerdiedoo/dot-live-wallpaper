@@ -319,8 +319,8 @@ class MainActivity : ComponentActivity() {
                                         Toggle("Round progress dots", "round_dots")
                                     }
                                     if (lockProfile) Group("03 / Lock screen destination", "Android controls which wallpaper is installed. This setting only controls DOT when Android shares the same live wallpaper between both screens.") {
-                                        Toggle("Show DOT on shared lock screen", "shared_lock_enabled", false)
-                                        Text("Off: DOT hides its content on a shared lock screen. A separately applied lock-only DOT wallpaper still uses this profile.", color = Muted, fontSize = 12.sp)
+                                        Toggle("Enable DOT lock-screen content", "shared_lock_enabled", false)
+                                        Text("Off: DOT hides its content on the lock screen, even if Android assigns DOT to both destinations.", color = Muted, fontSize = 12.sp)
                                     }
                                     if (lockProfile) Group("04 / Lock screen reset") {
                                         SmallAction("Reset lock screen appearance") { reset = true }
@@ -582,7 +582,7 @@ class MainActivity : ComponentActivity() {
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text("Choose how DOT behaves when Android shares a wallpaper between screens. Then select the matching destination in Android's wallpaper picker.")
-                        Text("Home only keeps DOT content hidden on a shared lock screen. Home + lock enables your separate lock profile.", color = Muted, fontSize = 13.sp)
+                        Text("Home only disables DOT lock-screen content. Home + lock enables your separate lock profile. Choose the matching destination in Android's wallpaper picker.", color = Muted, fontSize = 13.sp)
                         SmallAction("Home only") {
                             ScreenProfile.preferences(this@MainActivity, true).edit()
                                 .putBoolean("shared_lock_enabled", false).apply()
