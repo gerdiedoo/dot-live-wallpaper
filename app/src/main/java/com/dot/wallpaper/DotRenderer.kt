@@ -76,6 +76,10 @@ class DotRenderer(private val context: Context, private val data: DashboardData,
             animationStart > 0L && SystemClock.uptimeMillis() - animationStart < bootDuration()) ||
             showcase.animating())
 
+    // A gentle condition-icon pulse does not require the full 60 fps animation loop.
+    fun idleFrameDelay(): Long =
+        if (dashboard && prefs.getBoolean("weather_icon_animation", true)) 200L else 1000L
+
     private fun phase(delay: Float, duration: Float): Float {
         if (lockScreen || animationStart == 0L || (!forceAnimation && !prefs.getBoolean("boot_animation", true))) return 1f
         val elapsed = SystemClock.uptimeMillis() - animationStart
@@ -162,10 +166,17 @@ class DotRenderer(private val context: Context, private val data: DashboardData,
         }
         section(c, 350f, 182f, 302f) {
             val code = number("weather_code").takeIf { it.isFinite() }?.toInt() ?: -1
-            val iconX = if (rightAligned()) 20f else railRightEdge() - 21f
-            WeatherWidgets.conditionIcon(c, details, code, iconX, 184f, white)
-            text(c, "CONDITION", 20f, 202f, 10f, cyan)
-            text(c, weatherCondition(code), 20f, 220f, 11f)
+            val iconWidth = WeatherWidgets.conditionIconSize
+            val gap = 7f
+            val iconX = if (rightAligned()) 20f else railRightEdge() - iconWidth
+            val fontScale = prefs.getInt("font_size", 100).coerceIn(75, 125) / 100f
+            // Center the icon across both text lines rather than at the section's top.
+            val iconY = (202f - 10f * .84f * fontScale + 220f - iconWidth) / 2f
+            val textWidth = railRightEdge() - 20f - iconWidth - gap
+            WeatherWidgets.conditionIcon(c, details, code, iconX, iconY, white,
+                prefs.getBoolean("weather_icon_animation", true))
+            text(c, "CONDITION", 20f, 202f, 10f, cyan, maxWidth = textWidth)
+            text(c, weatherCondition(code), 20f, 220f, 11f, maxWidth = textWidth)
             text(c, "3-DAY FORECAST", 20f, 242f, 10f, cyan)
             for (i in 0..2) {
                 val label = if (i == 0) "TODAY" else "D+$i"
@@ -280,7 +291,8 @@ class DotRenderer(private val context: Context, private val data: DashboardData,
     // Align text to the selected rail edge, preserving the normal reading direction.
     private fun text(
         c: Canvas, s: String, x: Float, y: Float,
-        size: Float = 12f, color: Int = white, right: Boolean = false, alignRail: Boolean = true
+        size: Float = 12f, color: Int = white, right: Boolean = false, alignRail: Boolean = true,
+        maxWidth: Float = Float.POSITIVE_INFINITY
     ) {
         p.color = color
         p.style = Paint.Style.FILL
@@ -293,7 +305,7 @@ class DotRenderer(private val context: Context, private val data: DashboardData,
         // Keep long forecasts and city labels inside the right-side rail.
         if (alignRail) {
             val width = if (pixel) DotMatrixFont.width(s, scaled) else p.measureText(s)
-            val available = railRightEdge() - 20f
+            val available = minOf(railRightEdge() - 20f, maxWidth)
             if (width > available) scaled *= available / width
             p.textSize = scaled
         }
