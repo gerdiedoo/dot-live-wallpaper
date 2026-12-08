@@ -121,3 +121,7 @@ Photos → Automatically switch photo side is enabled by default. The slideshow 
 ### Compact secondary weather readings
 
 The narrow weather rail includes the configured city, local date/time, last successful refresh in the city's time zone, current condition and inline dot-matrix icon, labeled daily high/low, and compass wind-from direction with degrees. The wind grid represents 0–100 km/h (values above the scale saturate the grid while the numeric reading remains unchanged). The forecast and today's daily readings use the configured city's local calendar date. The sunrise/sunset curve, progress meters, text and photo-avoidance bounds use the same narrow rail width.
+
+### Weather icon alignment and motion
+
+The weather condition icon is optically centered alongside the condition label and description, on the opposite edge of the selected rail. Text is fitted into a reserved column so it cannot collide with the icon. Selected icon dots gently pulse over four seconds, with fixed positions and no flashing or rotation. The visible weather view uses a low-frequency idle redraw rather than the full animation loop. Disable the motion in Layout → Weather → Subtle weather icon animation. The preference is independent for Home and Lock.
