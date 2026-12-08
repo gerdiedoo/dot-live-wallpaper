@@ -195,7 +195,8 @@ class DotWallpaper: WallpaperService() {
             }
             if (visible && awake) {
                 val delay = when {
-                    frame != Frame.HOME -> 100L
+                    frame != Frame.HOME && awaitingUnlock && unlockedSince >= 0L -> 100L
+                    frame != Frame.HOME -> 250L
                     activeRenderer?.animating() == true -> 16L
                     else -> activeRenderer?.idleFrameDelay() ?: 1000L
                 }
