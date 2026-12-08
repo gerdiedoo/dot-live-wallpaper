@@ -9,6 +9,7 @@ import android.app.WallpaperManager
 import android.view.*
 
 class DotWallpaper: WallpaperService() {
+    private enum class Frame { HOME, LOCK, BLACK }
     override fun onCreateEngine(): Engine  =  DotEngine()
     inner class DotEngine: Engine() {
         private val handler = Handler(Looper.getMainLooper())
@@ -18,7 +19,6 @@ class DotWallpaper: WallpaperService() {
         private val lockRenderer by lazy { DotRenderer(this@DotWallpaper, data, lockScreen = true) }
         private fun shown(key: String) = prefs.getBoolean("show_$key", true)
         private var visible = false
-        private var dashboard = false
         private var w = 1
         private var h = 1
         private var wallpaperZoom = 0f
@@ -26,41 +26,92 @@ class DotWallpaper: WallpaperService() {
         private var lastTap = -1000L
         private var pendingUnlock = false
         private var registered = false
+        private val lockPrefs by lazy { ScreenProfile.preferences(this@DotWallpaper, true) }
+        private val keyguard by lazy { getSystemService(KEYGUARD_SERVICE) as KeyguardManager }
+        private val power by lazy { getSystemService(POWER_SERVICE) as PowerManager }
+        private var surfaceReady = false
+        private var awaitingUnlock = false
+        private var unlockedSince = -1L
+        private var userPresent = false
+        private var lastFrame: Frame? = null
         private val unlockReceiver = object: BroadcastReceiver() {
             override fun onReceive(context: Context?, intent: Intent?) {
                 when (intent?.action) {
                     Intent.ACTION_SCREEN_OFF -> {
+                        awaitingUnlock = true
+                        unlockedSince = -1L
+                        userPresent = false
                         pendingUnlock = true
                         interactionBlockedUntil = SystemClock.uptimeMillis() + 250L
                         handler.removeCallbacks(tick)
+                        // Replace the last home frame before it can be reused at wake-up.
+                        if (visible && surfaceReady && !isPreview) draw()
                     }
                     Intent.ACTION_SCREEN_ON -> {
-                        pendingUnlock = true
+                        if (!isPreview) {
+                            awaitingUnlock = true
+                            unlockedSince = -1L
+                            userPresent = false
+                            pendingUnlock = true
+                        }
                         if (visible) draw()
                     }
                     Intent.ACTION_USER_PRESENT -> {
-                        if (pendingUnlock && visible) draw()
+                        userPresent = true
+                        if (visible) draw()
                     }
                 }
             }
         }
+
         private fun beginBoot() {
             pendingUnlock = false
             if (prefs.getBoolean("boot_animation", true)) renderer.replayInitialization()
         }
-        private fun unlocked() = !(getSystemService(KEYGUARD_SERVICE) as KeyguardManager).isKeyguardLocked
-        private fun lockDestination(): Boolean {
-            if (isPreview) return false
-            if (Build.VERSION.SDK_INT >= 34) {
-                val flags = wallpaperFlags
-                if (flags and WallpaperManager.FLAG_LOCK != 0 && flags and WallpaperManager.FLAG_SYSTEM == 0) return true
+
+        private fun lockedNow() = keyguard.isKeyguardLocked || keyguard.isDeviceLocked
+
+        // API 34+ distinguishes actual wallpaper destinations. A lock-only engine
+        // is never a home engine, even while the device is being unlocked.
+        private fun destinationFlags(): Int =
+            if (Build.VERSION.SDK_INT >= 34) wallpaperFlags else 0
+
+        private fun frameFor(awake: Boolean): Frame {
+            if (isPreview) return Frame.HOME
+            val flags = destinationFlags()
+            val lockOnly = flags and WallpaperManager.FLAG_LOCK != 0 &&
+                flags and WallpaperManager.FLAG_SYSTEM == 0
+            val homeOnly = flags and WallpaperManager.FLAG_SYSTEM != 0 &&
+                flags and WallpaperManager.FLAG_LOCK == 0
+            if (lockOnly) return Frame.LOCK
+
+            val now = SystemClock.uptimeMillis()
+            if (!awake || lockedNow()) {
+                awaitingUnlock = true
+                unlockedSince = -1L
+                userPresent = false
+                pendingUnlock = true
+            } else if (awaitingUnlock) {
+                if (unlockedSince < 0L) unlockedSince = now
+                // Confirm the keyguard is gone; fallback covers swipe/no-lock and
+                // launchers that do not deliver USER_PRESENT to this engine.
+                if (userPresent || now - unlockedSince >= 450L) {
+                    awaitingUnlock = false
+                    unlockedSince = -1L
+                    userPresent = false
+                    interactionBlockedUntil = now + 200L
+                }
             }
-            return !unlocked()
+            if (!awaitingUnlock) return Frame.HOME
+            // Home-only and shared engines without opt-in never show lock modules
+            // or expose home modules while the system is displaying keyguard.
+            return if (!homeOnly && lockPrefs.getBoolean("shared_lock_enabled", false))
+                Frame.LOCK else Frame.BLACK
         }
 
         override fun onWallpaperFlagsChanged(which: Int) {
             super.onWallpaperFlagsChanged(which)
-            if (visible) handler.post { draw() }
+            if (visible) handler.post { if (visible && surfaceReady) draw() }
         }
 
         private val tick = Runnable {
@@ -72,7 +123,7 @@ class DotWallpaper: WallpaperService() {
             // Raw touch events also arrive while the wallpaper is behind Overview.
             // Accept only explicit taps sent by the launcher workspace instead.
             setTouchEventsEnabled(false)
-            dashboard = getSharedPreferences("dot", 0).getBoolean("dashboard", false)
+            awaitingUnlock = !isPreview && (!power.isInteractive || lockedNow())
             val filter = IntentFilter().apply {
                 addAction(Intent.ACTION_SCREEN_OFF)
                 addAction(Intent.ACTION_SCREEN_ON)
@@ -95,14 +146,18 @@ class DotWallpaper: WallpaperService() {
         override fun onSurfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
             w = width
             h = height
+            surfaceReady = true
             draw()
         }
         override fun onSurfaceDestroyed(holder: SurfaceHolder) {
             visible = false
+            surfaceReady = false
+            lastFrame = null
             handler.removeCallbacks(tick)
             super.onSurfaceDestroyed(holder)
         }
         override fun onDestroy() {
+            surfaceReady = false
             data.release()
             handler.removeCallbacks(tick)
             if (registered) {
@@ -113,18 +168,23 @@ class DotWallpaper: WallpaperService() {
         }
         private fun draw() {
             handler.removeCallbacks(tick)
-            val awake = (getSystemService(POWER_SERVICE) as PowerManager).isInteractive
-            val lockedProfile = lockDestination()
-            val activeRenderer = if (lockedProfile) lockRenderer else renderer
-            val ready = visible && awake && !lockedProfile && unlocked()
-            activeRenderer.update(visible && awake)
-            dashboard = prefs.getBoolean("dashboard", false)
+            if (!surfaceReady) return
+            val awake = power.isInteractive
+            val frame = frameFor(awake)
+            val activeRenderer = when (frame) {
+                Frame.HOME -> renderer
+                Frame.LOCK -> lockRenderer
+                Frame.BLACK -> null
+            }
+            activeRenderer?.update(visible && awake)
             var canvas: Canvas? = null
             try {
                 canvas = surfaceHolder.lockCanvas()
                 if (canvas != null) {
-                    if (ready && pendingUnlock) beginBoot()
-                    activeRenderer.draw(canvas, w.toFloat(), h.toFloat(), !lockedProfile && unlocked())
+                    if (frame == Frame.HOME && visible && awake && !isPreview && pendingUnlock) beginBoot()
+                    if (activeRenderer == null) canvas.drawColor(Color.BLACK)
+                    else activeRenderer.draw(canvas, w.toFloat(), h.toFloat(), frame == Frame.HOME)
+                    lastFrame = frame
                 }
             } catch (error: Exception) {
                 android.util.Log.w("DOT", "Wallpaper frame failed", error)
@@ -134,7 +194,12 @@ class DotWallpaper: WallpaperService() {
                 }
             }
             if (visible && awake) {
-                handler.postDelayed(tick, if (lockedProfile) 250L else if (pendingUnlock) 100L else if (activeRenderer.animating()) 16L else activeRenderer.idleFrameDelay())
+                val delay = when {
+                    frame != Frame.HOME -> 100L
+                    activeRenderer?.animating() == true -> 16L
+                    else -> activeRenderer?.idleFrameDelay() ?: 1000L
+                }
+                handler.postDelayed(tick, delay)
             }
         }
 
@@ -146,9 +211,9 @@ class DotWallpaper: WallpaperService() {
         }
 
         private fun canInteract(): Boolean {
-            val awake = (getSystemService(POWER_SERVICE) as PowerManager).isInteractive
             return prefs.getBoolean("interactive", false) &&
-                !isPreview && visible && awake && unlocked() && !lockDestination() &&
+                !isPreview && visible && power.isInteractive && !lockedNow() &&
+                !awaitingUnlock && lastFrame == Frame.HOME &&
                 wallpaperZoom <= 0.01f &&
                 SystemClock.uptimeMillis() >= interactionBlockedUntil
         }
